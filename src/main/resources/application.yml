@@ -1,0 +1,86 @@
+spring:
+  application:
+    name: payment-service
+  boot:
+    admin:
+      client:
+        url: ${SPRING_BOOT_ADMIN_URL:http://localhost:8095}
+        instance:
+          service-url: ${PAYMENT_SERVICE_URL:http://localhost:8087/payment}
+          name: payment-service
+  data:
+    mongodb:
+      uri: ${MONGO_URI:mongodb://localhost:27017/payment?replicaSet=rs0}
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:admin}
+    password: ${RABBITMQ_PASSWORD:admin}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8080/realms/memap}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8080/realms/memap/protocol/openid-connect/certs}
+
+server:
+  port: 8087
+  servlet:
+    context-path: /payment
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /api-docs
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,env,loggers
+  endpoint:
+    health:
+      show-details: always
+
+stripe:
+  secret-key: ${STRIPE_SECRET_KEY:}
+  webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
+
+payment:
+  plans:
+    free:
+      plan-type: FREE
+      monthly-credits: 50
+      storage-gb: 1
+      ai-generations-per-month: 5
+      price-usd: 0
+      stripe-price-id: ""
+    pro:
+      plan-type: PRO
+      monthly-credits: 500
+      storage-gb: 20
+      ai-generations-per-month: 100
+      price-usd: 9.99
+      stripe-price-id: ${STRIPE_PRO_PRICE_ID:price_pro_REPLACE_ME}
+    enterprise:
+      plan-type: ENTERPRISE
+      monthly-credits: 2000
+      storage-gb: 100
+      ai-generations-per-month: 500
+      price-usd: 29.99
+      stripe-price-id: ${STRIPE_ENTERPRISE_PRICE_ID:price_enterprise_REPLACE_ME}
+
+cors:
+  allowed-origins:
+    - http://localhost:3000
+    - http://localhost:5173
+    - https://roadmap.memap.id.vn
+
+logging:
+  level:
+    com.techmap.payment: DEBUG
+    org.springframework.data.mongodb.core.MongoTemplate: INFO

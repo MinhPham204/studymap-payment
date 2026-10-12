@@ -1,0 +1,45 @@
+package com.techmap.payment.presentation.exception;
+
+import com.techmap.payment.application.common.ApiResponse;
+import com.techmap.payment.application.common.AppException;
+import com.techmap.payment.application.common.ErrorCode;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.ResponseEntity;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+@RestControllerAdvice
+@Slf4j
+public class GlobalExceptionHandler {
+
+    @ExceptionHandler(AppException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAppException(AppException ex) {
+        ErrorCode errorCode = ex.getErrorCode();
+        return ResponseEntity.status(errorCode.getStatusCode())
+                .body(ApiResponse.error(errorCode.getCode(), errorCode.getMessage()));
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ApiResponse<Void>> handleValidation(MethodArgumentNotValidException ex) {
+        String message = ex.getBindingResult().getFieldErrors().stream()
+                .map(FieldError::getDefaultMessage)
+                .toList()
+                .toString();
+        if (message.isBlank()) {
+            message = ErrorCode.METHOD_ARGUMENT_NOT_VALID.getMessage();
+        }
+        return ResponseEntity.badRequest()
+                .body(ApiResponse.error(ErrorCode.METHOD_ARGUMENT_NOT_VALID.getCode(), message));
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiResponse<Void>> handleGeneric(Exception ex) {
+        log.error("Uncategorized exception", ex);
+        return ResponseEntity.internalServerError()
+                .body(ApiResponse.error(
+                        ErrorCode.UNCATEGORIZED_EXCEPTION.getCode(),
+                        ErrorCode.UNCATEGORIZED_EXCEPTION.getMessage()));
+    }
+}
