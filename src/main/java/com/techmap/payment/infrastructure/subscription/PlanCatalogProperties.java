@@ -16,6 +16,7 @@ public class PlanCatalogProperties {
 
     @Data
     public static class PlanConfig {
+        private Integer maxRoadmaps;
         private PlanType planType;
         private long monthlyCredits;
         private int storageGb;

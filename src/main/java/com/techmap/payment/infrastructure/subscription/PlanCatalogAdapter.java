@@ -27,6 +27,6 @@ public class PlanCatalogAdapter implements PlanCatalogPort {
 
     private Plan toPlane(PlanCatalogProperties.PlanConfig config) {
         return new Plan(config.getPlanType(), config.getMonthlyCredits(), config.getStorageGb(),
-                config.getAiGenerationsPerMonth(), config.getPriceUsd(), config.getStripePriceId());
+                config.getAiGenerationsPerMonth(), config.getPriceUsd(), config.getStripePriceId(), config.getMaxRoadmaps());
     }
 }

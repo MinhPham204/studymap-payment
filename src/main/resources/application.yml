@@ -54,6 +54,7 @@ payment:
   plans:
     free:
       plan-type: FREE
+      max-roadmaps: 3
       monthly-credits: 50
       storage-gb: 1
       ai-generations-per-month: 5
@@ -61,6 +62,7 @@ payment:
       stripe-price-id: ""
     pro:
       plan-type: PRO
+      max-roadmaps: 25
       monthly-credits: 500
       storage-gb: 20
       ai-generations-per-month: 100
@@ -68,6 +70,7 @@ payment:
       stripe-price-id: ${STRIPE_PRO_PRICE_ID:price_pro_REPLACE_ME}
     enterprise:
       plan-type: ENTERPRISE
+      max-roadmaps: -1
       monthly-credits: 2000
       storage-gb: 100
       ai-generations-per-month: 500
