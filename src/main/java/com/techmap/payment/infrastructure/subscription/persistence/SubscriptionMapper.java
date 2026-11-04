@@ -8,8 +8,8 @@ public final class SubscriptionMapper {
 
     public static Subscription toDomain(SubscriptionDocument doc) {
         return new Subscription(
-                doc.getId(), doc.getUserId(), doc.getStripeCustomerId(),
-                doc.getStripeSubscriptionId(), doc.getPlanType(), doc.getStatus(),
+                doc.getId(), doc.getUserId(), doc.getProviderCustomerId(),
+                doc.getProviderSubscriptionId(), doc.getPlanType(), doc.getStatus(),
                 doc.getCurrentPeriodStart(), doc.getCurrentPeriodEnd(),
                 doc.isCancelAtPeriodEnd(), doc.isActive(),
                 doc.getCreatedAt(), doc.getUpdatedAt(), doc.getDeletedAt());
@@ -19,8 +19,8 @@ public final class SubscriptionMapper {
         return SubscriptionDocument.builder()
                 .id(sub.getId())
                 .userId(sub.getUserId())
-                .stripeCustomerId(sub.getStripeCustomerId())
-                .stripeSubscriptionId(sub.getStripeSubscriptionId())
+                .providerCustomerId(sub.getProviderCustomerId())
+                .providerSubscriptionId(sub.getProviderSubscriptionId())
                 .planType(sub.getPlanType())
                 .status(sub.getStatus())
                 .currentPeriodStart(sub.getCurrentPeriodStart())

@@ -19,7 +19,8 @@ public final class CreditTransactionMapper {
                 doc.isActive(),
                 doc.getCreatedAt(),
                 doc.getUpdatedAt(),
-                doc.getDeletedAt());
+                doc.getDeletedAt(),
+                doc.getSource(), doc.getExpiresAt(), java.util.List.of(), doc.getRequestFingerprint());
     }
 
     public static CreditTransactionDocument toDocument(CreditTransaction tx) {
@@ -29,6 +30,9 @@ public final class CreditTransactionMapper {
                 .type(tx.getType())
                 .amount(tx.getAmount())
                 .featureType(tx.getFeatureType())
+                .source(tx.getSource())
+                .expiresAt(tx.getExpiresAt())
+                .requestFingerprint(tx.getRequestFingerprint())
                 .description(tx.getDescription())
                 .referenceId(tx.getReferenceId())
                 .active(tx.isActive())

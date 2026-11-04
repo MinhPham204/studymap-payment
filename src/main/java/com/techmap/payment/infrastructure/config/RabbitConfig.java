@@ -15,6 +15,7 @@ public class RabbitConfig {
     public static final String ROUTING_KEY_CREDIT_CONSUMED = "credit.consumed";
     public static final String ROUTING_KEY_SUBSCRIPTION_CREATED = "subscription.created";
     public static final String ROUTING_KEY_SUBSCRIPTION_CANCELLED = "subscription.cancelled";
+    public static final String ROUTING_KEY_SUBSCRIPTION_EXPIRED = "subscription.expired";
 
     @Bean
     public TopicExchange paymentEventsExchange() {

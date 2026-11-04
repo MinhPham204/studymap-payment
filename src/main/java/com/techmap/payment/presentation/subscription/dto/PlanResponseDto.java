@@ -1,12 +1,9 @@
 package com.techmap.payment.presentation.subscription.dto;
 
+import com.techmap.payment.domain.subscription.PeriodUnit;
 import com.techmap.payment.domain.subscription.PlanType;
 
-public record PlanResponseDto(
-        PlanType planType,
-        long monthlyCredits,
-        int storageGb,
-        int aiGenerationsPerMonth,
-        double priceUsd,
-        String stripePriceId
-) {}
+public record PlanResponseDto(String code, String displayName, PlanType planType,
+                              long amountVnd, PeriodUnit periodUnit, int periodCount,
+                              long creditsPerPeriod, int storageGb, int maxRoadmaps) {
+}

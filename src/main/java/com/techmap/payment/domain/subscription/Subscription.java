@@ -7,8 +7,8 @@ import java.time.Instant;
 public class Subscription implements SoftDeletable {
     private final String id;
     private final String userId;
-    private final String stripeCustomerId;
-    private final String stripeSubscriptionId;
+    private final String providerCustomerId;
+    private final String providerSubscriptionId;
     private final PlanType planType;
     private final SubscriptionStatus status;
     private final Instant currentPeriodStart;
@@ -19,15 +19,15 @@ public class Subscription implements SoftDeletable {
     private final Instant updatedAt;
     private final Instant deletedAt;
 
-    public Subscription(String id, String userId, String stripeCustomerId,
-                        String stripeSubscriptionId, PlanType planType, SubscriptionStatus status,
+    public Subscription(String id, String userId, String providerCustomerId,
+                        String providerSubscriptionId, PlanType planType, SubscriptionStatus status,
                         Instant currentPeriodStart, Instant currentPeriodEnd,
                         boolean cancelAtPeriodEnd, boolean active,
                         Instant createdAt, Instant updatedAt, Instant deletedAt) {
         this.id = id;
         this.userId = userId;
-        this.stripeCustomerId = stripeCustomerId;
-        this.stripeSubscriptionId = stripeSubscriptionId;
+        this.providerCustomerId = providerCustomerId;
+        this.providerSubscriptionId = providerSubscriptionId;
         this.planType = planType;
         this.status = status;
         this.currentPeriodStart = currentPeriodStart;
@@ -41,8 +41,8 @@ public class Subscription implements SoftDeletable {
 
     public String getId() { return id; }
     public String getUserId() { return userId; }
-    public String getStripeCustomerId() { return stripeCustomerId; }
-    public String getStripeSubscriptionId() { return stripeSubscriptionId; }
+    public String getProviderCustomerId() { return providerCustomerId; }
+    public String getProviderSubscriptionId() { return providerSubscriptionId; }
     public PlanType getPlanType() { return planType; }
     public SubscriptionStatus getStatus() { return status; }
     public Instant getCurrentPeriodStart() { return currentPeriodStart; }

@@ -3,6 +3,7 @@ package com.techmap.payment.domain.credit;
 import com.techmap.payment.domain.common.SoftDeletable;
 
 import java.time.Instant;
+import java.util.List;
 
 public class CreditTransaction implements SoftDeletable {
     private final String id;
@@ -16,10 +17,31 @@ public class CreditTransaction implements SoftDeletable {
     private final Instant createdAt;
     private final Instant updatedAt;
     private final Instant deletedAt;
+    private final CreditSource source;
+    private final Instant expiresAt;
+    private final List<CreditAllocation> allocations;
+    private final String requestFingerprint;
 
     public CreditTransaction(String id, String accountId, TransactionType type, long amount,
                              FeatureType featureType, String description, String referenceId,
                              boolean active, Instant createdAt, Instant updatedAt, Instant deletedAt) {
+        this(id, accountId, type, amount, featureType, description, referenceId, active,
+                createdAt, updatedAt, deletedAt, null, null, List.of(), null);
+    }
+
+    public CreditTransaction(String id, String accountId, TransactionType type, long amount,
+                             FeatureType featureType, String description, String referenceId,
+                             boolean active, Instant createdAt, Instant updatedAt, Instant deletedAt,
+                             CreditSource source, Instant expiresAt, List<CreditAllocation> allocations) {
+        this(id, accountId, type, amount, featureType, description, referenceId, active,
+                createdAt, updatedAt, deletedAt, source, expiresAt, allocations, null);
+    }
+
+    public CreditTransaction(String id, String accountId, TransactionType type, long amount,
+                             FeatureType featureType, String description, String referenceId,
+                             boolean active, Instant createdAt, Instant updatedAt, Instant deletedAt,
+                             CreditSource source, Instant expiresAt, List<CreditAllocation> allocations,
+                             String requestFingerprint) {
         this.id = id;
         this.accountId = accountId;
         this.type = type;
@@ -31,6 +53,10 @@ public class CreditTransaction implements SoftDeletable {
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
         this.deletedAt = deletedAt;
+        this.source = source;
+        this.expiresAt = expiresAt;
+        this.allocations = List.copyOf(allocations);
+        this.requestFingerprint = requestFingerprint;
     }
 
     public String getId() { return id; }
@@ -40,6 +66,15 @@ public class CreditTransaction implements SoftDeletable {
     public FeatureType getFeatureType() { return featureType; }
     public String getDescription() { return description; }
     public String getReferenceId() { return referenceId; }
+    public CreditSource getSource() { return source; }
+    public Instant getExpiresAt() { return expiresAt; }
+    public List<CreditAllocation> getAllocations() { return allocations; }
+    public String getRequestFingerprint() { return requestFingerprint; }
+    public CreditTransaction withAttribution(CreditSource source, Instant expiresAt,
+                                             List<CreditAllocation> allocations) {
+        return new CreditTransaction(id, accountId, type, amount, featureType, description, referenceId,
+                active, createdAt, updatedAt, deletedAt, source, expiresAt, allocations, requestFingerprint);
+    }
     @Override public boolean isActive() { return active; }
     @Override public Instant getCreatedAt() { return createdAt; }
     @Override public Instant getUpdatedAt() { return updatedAt; }

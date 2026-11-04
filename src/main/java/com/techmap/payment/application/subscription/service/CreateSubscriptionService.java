@@ -2,7 +2,6 @@ package com.techmap.payment.application.subscription.service;
 
 import com.techmap.payment.application.common.AppException;
 import com.techmap.payment.application.common.ErrorCode;
-import com.techmap.payment.application.payment.port.out.PaymentGatewayPort;
 import com.techmap.payment.application.subscription.port.in.CreateSubscriptionUseCase;
 import com.techmap.payment.application.subscription.port.out.PlanCatalogPort;
 import com.techmap.payment.application.subscription.port.out.SubscriptionPersistencePort;
@@ -17,8 +16,6 @@ public class CreateSubscriptionService implements CreateSubscriptionUseCase {
 
     private final SubscriptionPersistencePort subscriptionPort;
     private final PlanCatalogPort planCatalogPort;
-    private final PaymentGatewayPort paymentGatewayPort;
-
     @Override
     public CreateSubscriptionResponse createSubscription(String userId, PlanType planType) {
         Plan plan = planCatalogPort.findByType(planType)
