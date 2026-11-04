@@ -24,6 +24,7 @@ public enum ErrorCode {
     PAYMENT_FULFILLMENT_CONFLICT(7057, "Payment order requires manual reconciliation", HttpStatus.CONFLICT),
 
     // Subscription errors (7010-7019)
+    PLAN_LIMITS_UNAVAILABLE(7015, "Plan limits are unavailable", HttpStatus.SERVICE_UNAVAILABLE),
     INVALID_PLAN(7011, "Invalid plan", HttpStatus.BAD_REQUEST),
     ALREADY_SUBSCRIBED(7012, "Already subscribed to this plan", HttpStatus.CONFLICT),
     NO_ACTIVE_SUBSCRIPTION(7013, "No active subscription", HttpStatus.NOT_FOUND),
