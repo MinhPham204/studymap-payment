@@ -48,33 +48,64 @@ management:
     health:
       show-details: always
 
-stripe:
-  secret-key: ${STRIPE_SECRET_KEY:}
-  webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
-
 payment:
+  outbox:
+    enabled: ${PAYMENT_OUTBOX_ENABLED:true}
+    interval-ms: ${PAYMENT_OUTBOX_INTERVAL_MS:5000}
+  subscription:
+    expiry:
+      enabled: ${PAYMENT_SUBSCRIPTION_EXPIRY_ENABLED:true}
+      interval-ms: ${PAYMENT_SUBSCRIPTION_EXPIRY_INTERVAL_MS:60000}
+  internal:
+    api-key: ${INTERNAL_API_KEY:}
+  reconciliation:
+    enabled: ${PAYMENT_RECONCILIATION_ENABLED:true}
+    interval-ms: ${PAYMENT_RECONCILIATION_INTERVAL_MS:60000}
+    minimum-age-seconds: ${PAYMENT_RECONCILIATION_MINIMUM_AGE_SECONDS:30}
+  payos:
+    client-id: ${PAYOS_CLIENT_ID:}
+    api-key: ${PAYOS_API_KEY:}
+    checksum-key: ${PAYOS_CHECKSUM_KEY:}
+    return-url: ${PAYOS_RETURN_URL:http://localhost:3000/billing/success}
+    cancel-url: ${PAYOS_CANCEL_URL:http://localhost:3000/billing/cancel}
   plans:
     free:
+      code: FREE
+      display-name: Miễn phí
       plan-type: FREE
-      monthly-credits: 50
+      amount-vnd: 0
+      period-unit: MONTH
+      period-count: 1
+      credits-per-period: 50
       storage-gb: 1
-      ai-generations-per-month: 5
-      price-usd: 0
-      stripe-price-id: ""
+      max-roadmaps: 5
+      active: true
+      visible: true
     pro:
+      code: PRO_MONTHLY
+      display-name: MeMap Pro
       plan-type: PRO
-      monthly-credits: 500
+      amount-vnd: ${PAYMENT_PRO_AMOUNT_VND:10000}
+      period-unit: MONTH
+      period-count: 1
+      credits-per-period: 500
       storage-gb: 20
-      ai-generations-per-month: 100
-      price-usd: 9.99
-      stripe-price-id: ${STRIPE_PRO_PRICE_ID:price_pro_REPLACE_ME}
-    enterprise:
-      plan-type: ENTERPRISE
-      monthly-credits: 2000
-      storage-gb: 100
-      ai-generations-per-month: 500
-      price-usd: 29.99
-      stripe-price-id: ${STRIPE_ENTERPRISE_PRICE_ID:price_enterprise_REPLACE_ME}
+      max-roadmaps: 50
+      active: ${PAYMENT_PRO_ACTIVE:true}
+      visible: true
+    credit-packages:
+      - code: ${PAYMENT_CREDIT_PACKAGE_1_CODE:CREDIT_100}
+        display-name: ${PAYMENT_CREDIT_PACKAGE_1_DISPLAY_NAME:100 Credit}
+        amount-vnd: ${PAYMENT_CREDIT_PACKAGE_1_AMOUNT_VND:10000}
+        credit-amount: ${PAYMENT_CREDIT_PACKAGE_1_CREDIT_AMOUNT:100}
+        active: ${PAYMENT_CREDIT_PACKAGE_1_ACTIVE:true}
+        visible: ${PAYMENT_CREDIT_PACKAGE_1_VISIBLE:true}
+      - code: ${PAYMENT_CREDIT_PACKAGE_2_CODE:CREDIT_500}
+        display-name: ${PAYMENT_CREDIT_PACKAGE_2_DISPLAY_NAME:500 Credit}
+        amount-vnd: ${PAYMENT_CREDIT_PACKAGE_2_AMOUNT_VND:40000}
+        credit-amount: ${PAYMENT_CREDIT_PACKAGE_2_CREDIT_AMOUNT:500}
+        active: ${PAYMENT_CREDIT_PACKAGE_2_ACTIVE:true}
+        visible: ${PAYMENT_CREDIT_PACKAGE_2_VISIBLE:true}
 
 cors:
   allowed-origins:

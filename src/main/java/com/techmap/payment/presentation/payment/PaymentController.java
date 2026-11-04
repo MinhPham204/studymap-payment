@@ -1,8 +1,8 @@
 package com.techmap.payment.presentation.payment;
 
 import com.techmap.payment.application.common.ApiResponse;
-import com.techmap.payment.application.payment.port.out.PaymentHistoryPersistencePort;
-import com.techmap.payment.domain.stripe.PaymentHistory;
+import com.techmap.payment.application.payment.service.GetPaymentHistoryService;
+import com.techmap.payment.presentation.payment.dto.PaymentHistoryItemDto;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -19,13 +19,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class PaymentController {
 
-    private final PaymentHistoryPersistencePort paymentHistoryPort;
+    private final GetPaymentHistoryService paymentHistoryService;
 
     @GetMapping("/history")
-    public ResponseEntity<ApiResponse<Page<PaymentHistory>>> getHistory(
+    public ResponseEntity<ApiResponse<Page<PaymentHistoryItemDto>>> getHistory(
             @AuthenticationPrincipal Jwt jwt,
             @PageableDefault(size = 20) Pageable pageable) {
-        Page<PaymentHistory> history = paymentHistoryPort.findByUserId(jwt.getSubject(), pageable);
+        Page<PaymentHistoryItemDto> history = paymentHistoryService.getForUser(jwt.getSubject(), pageable);
         return ResponseEntity.ok(ApiResponse.ok(history));
     }
 }

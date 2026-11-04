@@ -29,11 +29,11 @@ public class SubscriptionDocument {
     @Field("user_id")
     private String userId;
 
-    @Field("stripe_customer_id")
-    private String stripeCustomerId;
+    @Field("provider_customer_id")
+    private String providerCustomerId;
 
-    @Field("stripe_subscription_id")
-    private String stripeSubscriptionId;
+    @Field("provider_subscription_id")
+    private String providerSubscriptionId;
 
     @Field("plan_type")
     private PlanType planType;

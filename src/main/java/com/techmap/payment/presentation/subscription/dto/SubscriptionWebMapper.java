@@ -8,9 +8,8 @@ public final class SubscriptionWebMapper {
     private SubscriptionWebMapper() {}
 
     public static PlanResponseDto toDto(Plan plan) {
-        return new PlanResponseDto(plan.getPlanType(), plan.getMonthlyCredits(),
-                plan.getStorageGb(), plan.getAiGenerationsPerMonth(),
-                plan.getPriceUsd(), plan.getStripePriceId());
+        return new PlanResponseDto(plan.code(), plan.displayName(), plan.planType(), plan.amountVnd(),
+                plan.periodUnit(), plan.periodCount(), plan.creditsPerPeriod(), plan.storageGb(), plan.maxRoadmaps());
     }
 
     public static SubscriptionResponseDto toDto(Subscription sub) {

@@ -1,17 +1,15 @@
 package com.techmap.payment.presentation.credit;
 
 import com.techmap.payment.application.common.ApiResponse;
-import com.techmap.payment.application.credit.port.in.ConsumeCreditsUseCase;
 import com.techmap.payment.application.credit.port.in.GetBalanceUseCase;
 import com.techmap.payment.application.credit.port.in.GetHistoryUseCase;
+import com.techmap.payment.application.subscription.service.GetCreditPackagesService;
 import com.techmap.payment.domain.credit.FeatureType;
 import com.techmap.payment.domain.credit.TransactionType;
 import com.techmap.payment.presentation.credit.dto.BalanceResponseDto;
-import com.techmap.payment.presentation.credit.dto.ConsumeCreditsRequest;
-import com.techmap.payment.presentation.credit.dto.ConsumeResponseDto;
 import com.techmap.payment.presentation.credit.dto.CreditWebMapper;
 import com.techmap.payment.presentation.credit.dto.TransactionResponseDto;
-import jakarta.validation.Valid;
+import com.techmap.payment.presentation.credit.dto.CreditPackageDto;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -21,8 +19,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -36,7 +32,15 @@ public class CreditController {
 
     private final GetBalanceUseCase getBalanceUseCase;
     private final GetHistoryUseCase getHistoryUseCase;
-    private final ConsumeCreditsUseCase consumeCreditsUseCase;
+    private final GetCreditPackagesService getCreditPackagesService;
+
+    @GetMapping("/packages")
+    public ResponseEntity<ApiResponse<java.util.List<CreditPackageDto>>> getPackages() {
+        var packages = getCreditPackagesService.getPackages().stream()
+                .map(item -> new CreditPackageDto(item.code(), item.displayName(), item.amountVnd(), item.creditAmount()))
+                .toList();
+        return ResponseEntity.ok(ApiResponse.ok(packages));
+    }
 
     @GetMapping("/balance")
     public ResponseEntity<ApiResponse<BalanceResponseDto>> getBalance(@AuthenticationPrincipal Jwt jwt) {
@@ -60,11 +64,4 @@ public class CreditController {
         return ResponseEntity.ok(ApiResponse.ok(page));
     }
 
-    @PostMapping("/consume")
-    public ResponseEntity<ApiResponse<ConsumeResponseDto>> consumeCredits(
-            @Valid @RequestBody ConsumeCreditsRequest request) {
-        ConsumeResponseDto dto = CreditWebMapper.toDto(
-                consumeCreditsUseCase.consume(CreditWebMapper.toCommand(request)));
-        return ResponseEntity.ok(ApiResponse.ok(dto));
-    }
 }

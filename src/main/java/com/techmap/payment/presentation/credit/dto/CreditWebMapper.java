@@ -9,13 +9,18 @@ public final class CreditWebMapper {
     private CreditWebMapper() {}
 
     public static BalanceResponseDto toDto(GetBalanceUseCase.BalanceResponse response) {
-        return new BalanceResponseDto(response.balance(), response.lifetimeEarned(), response.lifetimeSpent());
+        return new BalanceResponseDto(response.balance(), response.lifetimeEarned(), response.lifetimeSpent(),
+                response.breakdown().stream().map(source -> new BalanceResponseDto.SourceBalanceDto(
+                        source.source(), source.balance(), source.nextExpiryAt())).toList());
     }
 
     public static TransactionResponseDto toDto(CreditTransaction tx) {
         return new TransactionResponseDto(
                 tx.getId(), tx.getAccountId(), tx.getType(), tx.getAmount(),
-                tx.getFeatureType(), tx.getDescription(), tx.getReferenceId(), tx.getCreatedAt());
+                tx.getFeatureType(), tx.getDescription(), tx.getReferenceId(), tx.getCreatedAt(),
+                tx.getSource(), tx.getExpiresAt(), tx.getAllocations().stream()
+                .map(allocation -> new TransactionResponseDto.AllocationDto(allocation.source(),
+                        allocation.amount(), allocation.expiresAt())).toList());
     }
 
     public static ConsumeResponseDto toDto(ConsumeCreditsUseCase.ConsumeResponse response) {

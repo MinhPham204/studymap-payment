@@ -22,7 +22,7 @@ public class OpenApiConfig {
                 .servers(List.of(new Server().url(gatewayUrl + "/payment").description("API Gateway")))
                 .info(new Info()
                         .title("Payment Service API")
-                        .description("Credit accounts, subscriptions, and Stripe integration")
+                        .description("Credit accounts, subscriptions, and PayOS payment orders")
                         .version("1.0.0")
                         .contact(new Contact().name("MeMap Team").email("support@memap.com")))
                 .addSecurityItem(new SecurityRequirement().addList("bearerAuth"))

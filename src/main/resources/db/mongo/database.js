@@ -8,17 +8,16 @@
  * De tao collections va indexes: doi INITIALIZE_DATABASE thanh true.
  * Khong tu dong chay khi Spring Boot khoi dong. Khong chen giao dich gia.
  * Khong phai backup/export du lieu dang chay. Khong chua du lieu seed:
- * tai khoan credit, subscription va Stripe duoc tao boi nghiep vu ung dung.
+ * tai khoan credit, subscription va payment duoc tao boi nghiep vu ung dung.
  *
- * Nguon: infrastructure/{credit,subscription,stripe}/persistence/*Document.java
+ * Nguon: infrastructure/{credit,payment,subscription}/persistence/*Document.java
  * Enum: domain/credit/{FeatureType,TransactionType}.java,
  *       domain/subscription/{PlanType,SubscriptionStatus}.java
  *
  * Quan he logic (MongoDB khong tao foreign key):
  *   user_id -> nguoi dung ben ngoai Payment
  *   tbl_credit_transactions.account_id -> tbl_credit_accounts._id
- *   stripe_customer_id -> Stripe customer (khong phai _id noi bo)
- *   stripe_subscription_id, stripe_payment_id, event_id -> Stripe IDs
+ *   order_id, grant_id, transaction_id -> cac document Payment lien quan
  *
  * Cac fields ben duoi la tai lieu, KHONG phai JSON Schema validator.
  * String @Id co the duoc Spring Data chuyen thanh ObjectId neu hop le;
@@ -66,9 +65,12 @@
       fields: {
         _id: "String trong Java -- @Id",
         account_id: "String -- tham chieu tbl_credit_accounts._id",
-        type: "String enum: PURCHASE | USAGE | REFUND | BONUS",
+        type: "String enum: PURCHASE | USAGE | REFUND | BONUS | EXPIRATION",
         amount: "Long",
         feature_type: "String enum: AI_GENERATION | STORAGE | QUIZ",
+        source: "String enum: FREE | PRO | PURCHASE; null for legacy rows",
+        expires_at: "Date | null; grant expiry for earned ledger entries",
+        request_fingerprint: "SHA-256 cua userId/feature/amount/description cho consume idempotency",
         description: "String",
         reference_id: "String -- tham chieu nghiep vu/chong xu ly trung",
         ...softDeleteFields,
@@ -96,8 +98,8 @@
       fields: {
         _id: "String trong Java -- @Id",
         user_id: "String -- ID nguoi dung",
-        stripe_customer_id: "String -- Stripe customer ID",
-        stripe_subscription_id: "String -- Stripe subscription ID",
+        provider_customer_id: "String -- customer ID cua payment provider neu co",
+        provider_subscription_id: "String -- subscription ID cua provider neu co",
         plan_type: "String enum: FREE | PRO | ENTERPRISE",
         status: "String enum: ACTIVE | CANCELLED | PAST_DUE | INCOMPLETE",
         current_period_start: "Date",
@@ -111,54 +113,168 @@
       ]
     },
     {
-      name: "tbl_stripe_customers",
-      source: "StripeCustomerDocument",
-      description: "Anh xa user_id sang Stripe customer ID.",
+      name: "tbl_payment_orders",
+      source: "PaymentOrderDocument",
+      description: "Order VND noi bo va snapshot catalog bat bien; order_code sinh tu counter MongoDB.",
       fields: {
         _id: "String trong Java -- @Id",
-        user_id: "String -- duy nhat tren toan collection, ke ca document inactive",
-        stripe_customer_id: "String -- Stripe customer ID",
-        ...softDeleteFields,
+        order_code: "Long -- duy nhat, PayOS orderCode",
+        user_id: "String -- chu order",
+        order_type: "String enum: PRO_PERIOD | CREDIT_TOP_UP",
+        product_snapshot: "Object -- productCode, amountVnd, currency, credits, period va resource limits",
+        status: "String enum: PENDING | PAID | FULFILLED | CANCELLED | EXPIRED | REVIEW_REQUIRED",
+        provider: "String -- PAYOS",
+        payment_link_id: "String",
+        checkout_url: "String",
+        link_expires_at: "Date",
+        paid_at: "Date",
+        fulfilled_at: "Date",
+        request_key: "String -- idempotency key theo user",
+        request_fingerprint: "String -- orderType va productCode",
+        version: "Long -- optimistic locking",
         ...auditFields
       },
       indexes: [
-        { key: { user_id: 1 }, options: { name: "user_id_1", unique: true } }
+        { key: { order_code: 1 }, options: { name: "order_code_1", unique: true } },
+        { key: { user_id: 1 }, options: { name: "user_id_1" } },
+        { key: { user_id: 1, request_key: 1 }, options: { name: "user_request_key_unique_idx", unique: true } },
+        { key: { status: 1, created_at: 1 }, options: { name: "order_status_created_idx" } }
       ]
     },
     {
-      name: "tbl_payment_history",
-      source: "PaymentHistoryDocument",
-      description: "Lich su thanh toan; status la String, khong phai SubscriptionStatus.",
+      name: "tbl_payments",
+      source: "PaymentRecordDocument",
+      description: "Giao dich da duoc payment provider xac nhan, toi da mot payment/order.",
       fields: {
         _id: "String trong Java -- @Id",
-        user_id: "String -- ID nguoi dung",
-        stripe_payment_id: "String -- Stripe payment ID",
-        amount: "Long -- don vi theo logic thanh toan/currency, khong phai Decimal",
-        currency: "String",
+        order_id: "String -- tham chieu tbl_payment_orders._id, duy nhat",
+        order_code: "Long -- PayOS orderCode",
+        provider_transaction_id: "String -- duy nhat",
+        user_id: "String -- chu payment",
+        provider: "String -- PAYOS",
+        amount_vnd: "Long",
+        currency: "String -- VND",
         status: "String",
-        payment_method: "String",
-        description: "String",
+        payment_link_id: "String",
+        paid_at: "Date",
         ...auditFields
       },
       indexes: [
-        { key: { user_id: 1 }, options: { name: "user_id_1" } }
+        { key: { order_id: 1 }, options: { name: "order_id_1", unique: true } },
+        { key: { provider_transaction_id: 1 }, options: { name: "provider_transaction_id_1", unique: true } }
       ]
     },
     {
-      name: "tbl_processed_stripe_events",
-      source: "ProcessedStripeEventDocument",
-      description: "Danh dau Stripe event da xu ly de tranh lap; TTL 30 ngay.",
+      name: "tbl_processed_payment_callbacks",
+      source: "ProcessedPaymentCallbackDocument",
+      description: "Audit/deduplicate callback; chi luu payload hash, khong luu signature hoac raw secret.",
       fields: {
         _id: "String trong Java -- @Id",
-        event_id: "String -- Stripe event ID, duy nhat",
+        callback_identity: "String -- duy nhat",
+        payload_hash: "String -- SHA-256",
+        order_code: "Long",
+        provider: "String -- PAYOS",
+        outcome: "String",
+        received_at: "Date"
+      },
+      indexes: [
+        { key: { callback_identity: 1 }, options: { name: "callback_identity_1", unique: true } }
+      ]
+    },
+    {
+      name: "tbl_payment_order_counters",
+      source: "OrderCodeCounterDocument",
+      description: "Counter sequence atomically cap orderCode tu findAndModify.",
+      fields: {
+        _id: "String -- counter key co dinh payment_order_code",
+        sequence_value: "Long"
+      },
+      indexes: []
+    },
+    {
+      name: "tbl_credit_grants",
+      source: "CreditGrantDocument",
+      description: "Ba nguon credit FREE/PRO/PURCHASE co so du va thoi han doc lap.",
+      fields: {
+        _id: "String trong Java -- @Id",
+        user_id: "String",
+        source: "String enum: FREE | PRO | PURCHASE",
+        original_amount: "Long",
+        remaining_amount: "Long",
+        starts_at: "Date",
+        expires_at: "Date | null -- PURCHASE khong het han",
+        period_key: "String | null -- FREE YYYY-MM theo Asia/Ho_Chi_Minh",
+        order_id: "String | null -- PRO/PURCHASE order",
+        grant_key: "String -- idempotency key, duy nhat",
+        status: "String enum: ACTIVE | EXPIRED | DEPLETED | REVOKED",
+        version: "Long -- optimistic locking",
+        ...auditFields
+      },
+      indexes: [
+        { key: { grant_key: 1 }, options: { name: "grant_key_1", unique: true } },
+        { key: { user_id: 1 }, options: { name: "user_id_1" } },
+        { key: { user_id: 1, source: 1, expires_at: 1 }, options: { name: "user_source_expiry_idx" } }
+      ]
+    },
+    {
+      name: "tbl_credit_transaction_allocations",
+      source: "CreditTransactionAllocationDocument",
+      description: "Phan bo mot ledger transaction qua grant credit; expiration duoc tra tu grant goc.",
+      fields: {
+        _id: "String trong Java -- @Id",
+        transaction_id: "String -- tham chieu tbl_credit_transactions._id",
+        grant_id: "String -- tham chieu tbl_credit_grants._id",
+        source: "String enum: FREE | PRO | PURCHASE",
+        amount: "Long",
+        ...auditFields
+      },
+      indexes: [
+        { key: { transaction_id: 1, grant_id: 1 }, options: { name: "transaction_grant_unique_idx", unique: true } },
+        { key: { grant_id: 1, created_at: -1 }, options: { name: "grant_created_idx" } }
+      ]
+    },
+    {
+      name: "tbl_payment_outbox",
+      source: "PaymentOutboxDocument",
+      description: "Transactional outbox gui RabbitMQ voi eventId on dinh va retry duoc.",
+      fields: {
+        _id: "String trong Java -- @Id",
+        event_id: "String -- duy nhat",
         event_type: "String",
-        processed_at: "Date -- moc tinh TTL; khong co @CreatedDate"
+        routing_key: "String",
+        aggregate_id: "String",
+        payload: "Object -- event payload, khong chua credential/payment secret",
+        status: "String enum: PENDING | SENT",
+        attempt_count: "Integer",
+        next_attempt_at: "Date",
+        sent_at: "Date | null",
+        version: "Long -- optimistic locking",
+        ...auditFields
       },
       indexes: [
         { key: { event_id: 1 }, options: { name: "event_id_1", unique: true } },
-        { key: { processed_at: 1 }, options: {
-          name: "processed_at_1", expireAfterSeconds: 2592000
-        } }
+        { key: { status: 1, next_attempt_at: 1 }, options: { name: "outbox_status_retry_idx" } }
+      ]
+    },
+    {
+      name: "tbl_renewal_reminders",
+      source: "RenewalReminderDocument",
+      description: "Trang thai nhac gia han theo user va ky PRO da het han.",
+      fields: {
+        _id: "String trong Java -- @Id",
+        user_id: "String",
+        expired_period_end: "Date",
+        event_id: "String -- eventId subscription.expired",
+        status: "String enum: ACTIVE | SNOOZED | DECLINED | PAID",
+        snoozed_until: "Date | null",
+        email_status: "String -- PENDING | SENT | FAILED",
+        notification_status: "String -- PENDING | SENT | FAILED",
+        version: "Long -- optimistic locking",
+        ...auditFields
+      },
+      indexes: [
+        { key: { user_id: 1, expired_period_end: 1 }, options: { name: "user_expired_period_unique_idx", unique: true } },
+        { key: { event_id: 1 }, options: { name: "event_id_1" } }
       ]
     }
   ];

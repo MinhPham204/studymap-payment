@@ -2,6 +2,7 @@ package com.techmap.payment.infrastructure.credit.persistence;
 
 import com.techmap.payment.domain.credit.FeatureType;
 import com.techmap.payment.domain.credit.TransactionType;
+import com.techmap.payment.domain.credit.CreditSource;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -41,6 +42,15 @@ public class CreditTransactionDocument {
 
     @Field("feature_type")
     private FeatureType featureType;
+
+    @Field("source")
+    private CreditSource source;
+
+    @Field("expires_at")
+    private Instant expiresAt;
+
+    @Field("request_fingerprint")
+    private String requestFingerprint;
 
     @Field("description")
     private String description;

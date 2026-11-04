@@ -82,6 +82,17 @@ public class CreditAccountPersistenceAdapter implements CreditAccountPersistence
     }
 
     @Override
+    public CreditAccount updateBalanceProjection(String userId, long availableBalance, long spentAmount) {
+        Query query = Query.query(Criteria.where("user_id").is(userId).and("is_active").is(true));
+        Update update = new Update().set("balance", availableBalance)
+                .inc("lifetime_spent", spentAmount).set("updated_at", Instant.now());
+        CreditAccountDocument updated = mongoTemplate.findAndModify(query, update,
+                FindAndModifyOptions.options().returnNew(true), CreditAccountDocument.class);
+        if (updated == null) throw new IllegalStateException("Credit account disappeared during debit");
+        return CreditAccountMapper.toDomain(updated);
+    }
+
+    @Override
     public void softDelete(String id) {
         Query query = Query.query(Criteria.where("_id").is(id));
         Update update = new Update()

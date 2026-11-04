@@ -16,17 +16,19 @@ public enum ErrorCode {
     CREDIT_ACCOUNT_NOT_FOUND(7000, "Credit account not found", HttpStatus.NOT_FOUND),
     INSUFFICIENT_CREDITS(7001, "Insufficient credits", HttpStatus.PAYMENT_REQUIRED),
     DUPLICATE_TRANSACTION(7002, "Transaction already processed", HttpStatus.CONFLICT),
+    IDEMPOTENCY_KEY_CONFLICT(7003, "Idempotency key was already used for a different request", HttpStatus.CONFLICT),
+    PAYMENT_ORDER_NOT_FOUND(7053, "Payment order not found", HttpStatus.NOT_FOUND),
+    PAYMENT_ORDER_CONFLICT(7054, "Payment order cannot be changed in its current state", HttpStatus.CONFLICT),
+    PAYMENT_PROVIDER_ERROR(7055, "Payment provider is temporarily unavailable", HttpStatus.BAD_GATEWAY),
+    PAYMENT_SIGNATURE_INVALID(7056, "Invalid payment provider signature", HttpStatus.BAD_REQUEST),
+    PAYMENT_FULFILLMENT_CONFLICT(7057, "Payment order requires manual reconciliation", HttpStatus.CONFLICT),
 
     // Subscription errors (7010-7019)
     INVALID_PLAN(7011, "Invalid plan", HttpStatus.BAD_REQUEST),
     ALREADY_SUBSCRIBED(7012, "Already subscribed to this plan", HttpStatus.CONFLICT),
     NO_ACTIVE_SUBSCRIPTION(7013, "No active subscription", HttpStatus.NOT_FOUND),
     SUBSCRIPTION_NOT_FOUND(7014, "Subscription not found", HttpStatus.NOT_FOUND),
-
-    // Stripe errors (7050-7059)
-    STRIPE_SIGNATURE_INVALID(7050, "Invalid Stripe webhook signature", HttpStatus.BAD_REQUEST),
-    STRIPE_API_ERROR(7051, "Stripe API error", HttpStatus.BAD_GATEWAY),
-    STRIPE_CUSTOMER_NOT_FOUND(7052, "Stripe customer mapping not found", HttpStatus.NOT_FOUND),
+    RENEWAL_REMINDER_NOT_ACTIVE(7015, "Renewal reminder is no longer active", HttpStatus.CONFLICT),
 
     // Feature pending (7099)
     FEATURE_PENDING(7099, "This feature is not yet available", HttpStatus.NOT_IMPLEMENTED);

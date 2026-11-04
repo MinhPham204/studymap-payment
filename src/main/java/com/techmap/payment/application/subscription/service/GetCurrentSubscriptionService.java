@@ -15,9 +15,11 @@ import java.time.Instant;
 public class GetCurrentSubscriptionService implements GetCurrentSubscriptionUseCase {
 
     private final SubscriptionPersistencePort subscriptionPersistencePort;
+    private final SubscriptionExpiryService expiryService;
 
     @Override
     public Subscription getCurrent(String userId) {
+        expiryService.ensureExpiredForUser(userId, Instant.now());
         return subscriptionPersistencePort.findActiveByUserId(userId)
                 .orElseGet(() -> syntheticFreeSubscription(userId));
     }

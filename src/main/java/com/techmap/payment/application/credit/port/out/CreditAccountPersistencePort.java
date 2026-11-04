@@ -10,5 +10,6 @@ public interface CreditAccountPersistencePort {
     CreditAccount save(CreditAccount account);
     Optional<CreditAccount> deductBalance(String userId, long amount);
     void addBalance(String userId, long amount, long lifetimeEarned);
+    CreditAccount updateBalanceProjection(String userId, long availableBalance, long spentAmount);
     void softDelete(String id);
 }
