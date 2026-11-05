@@ -23,9 +23,9 @@ public class GetCurrentPlanLimitsService implements GetCurrentPlanLimitsUseCase 
             throw new AppException(ErrorCode.PLAN_LIMITS_UNAVAILABLE);
         var plan = catalog.findByType(subscription.getPlanType())
                 .orElseThrow(() -> new AppException(ErrorCode.PLAN_LIMITS_UNAVAILABLE));
-        if (plan.getMaxRoadmaps() == null || plan.getMaxRoadmaps() < -1 || plan.getStorageGb() <= 0) {
+        if (plan.maxRoadmaps() < -1 || plan.storageGb() <= 0) {
             throw new AppException(ErrorCode.PLAN_LIMITS_UNAVAILABLE);
         }
-        return new PlanLimits(plan.getMaxRoadmaps(), Math.multiplyExact((long) plan.getStorageGb(), 1024L * 1024 * 1024));
+        return new PlanLimits(plan.maxRoadmaps(), Math.multiplyExact((long) plan.storageGb(), 1024L * 1024 * 1024));
     }
 }

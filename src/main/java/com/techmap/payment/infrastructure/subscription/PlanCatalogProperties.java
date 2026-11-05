@@ -31,8 +31,6 @@ public class PlanCatalogProperties {
         private String code;
         @NotBlank
         private String displayName;
-        @NotNull
-        private Integer maxRoadmaps;
         private PlanType planType;
         @Min(0)
         private long amountVnd;
