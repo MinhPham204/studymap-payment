@@ -9,6 +9,10 @@ import com.techmap.payment.domain.subscription.SubscriptionStatus;
 import com.techmap.payment.infrastructure.credit.persistence.CreditGrantRepository;
 import com.techmap.payment.infrastructure.subscription.persistence.SubscriptionDocument;
 import com.techmap.payment.infrastructure.subscription.persistence.SubscriptionRepository;
+import com.techmap.payment.infrastructure.subscription.persistence.EntitlementPeriodRepository;
+import com.techmap.payment.application.subscription.port.out.PlanCatalogPort;
+import com.techmap.payment.domain.subscription.PeriodUnit;
+import com.techmap.payment.domain.subscription.Plan;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -29,6 +33,8 @@ class MonthlyFreeCreditServiceTest {
     @Mock SubscriptionRepository subscriptionRepository;
     @Mock FreeCreditGrantWriter grantWriter;
     @Mock SubscriptionExpiryService expiryService;
+    @Mock EntitlementPeriodRepository entitlementPeriodRepository;
+    @Mock PlanCatalogPort planCatalogPort;
 
     @Test
     void grantsExactlyOneLocalCalendarMonthAndSkipsActivePro() {
@@ -37,13 +43,17 @@ class MonthlyFreeCreditServiceTest {
         when(grantRepository.findByUserIdAndSourceAndPeriodKey("user-1", CreditSource.FREE, "2026-12"))
                 .thenReturn(List.of());
         MonthlyFreeCreditService service = new MonthlyFreeCreditService(grantRepository,
-                subscriptionRepository, grantWriter, expiryService);
+                subscriptionRepository, grantWriter, expiryService, planCatalogPort, entitlementPeriodRepository);
+        when(planCatalogPort.findByType(PlanType.FREE)).thenReturn(Optional.of(new Plan("FREE", "Free",
+                PlanType.FREE, 0, PeriodUnit.MONTH, 1, 50, 1, 10, true, true)));
+        when(entitlementPeriodRepository.findByPeriodId(anyString())).thenReturn(Optional.empty());
+        when(entitlementPeriodRepository.save(any())).thenAnswer(call -> call.getArgument(0));
 
         service.ensureCurrentPeriod("user-1", now);
 
         ArgumentCaptor<Instant> start = ArgumentCaptor.forClass(Instant.class);
         ArgumentCaptor<Instant> end = ArgumentCaptor.forClass(Instant.class);
-        verify(grantWriter).create(eq("user-1"), eq("2026-12"), start.capture(), end.capture(), eq(now));
+        verify(grantWriter).create(eq("user-1"), eq("2026-12"), start.capture(), end.capture(), eq(now), anyString());
         assertThat(start.getValue()).isEqualTo(Instant.parse("2026-11-30T17:00:00Z"));
         assertThat(end.getValue()).isEqualTo(Instant.parse("2026-12-31T17:00:00Z"));
 
@@ -62,7 +72,11 @@ class MonthlyFreeCreditServiceTest {
                 .thenReturn(List.of(com.techmap.payment.infrastructure.credit.persistence.CreditGrantDocument.builder()
                         .status(com.techmap.payment.domain.credit.CreditGrantStatus.ACTIVE).build()));
 
-        new MonthlyFreeCreditService(grantRepository, subscriptionRepository, grantWriter, expiryService)
+        when(planCatalogPort.findByType(PlanType.FREE)).thenReturn(Optional.of(new Plan("FREE", "Free",
+                PlanType.FREE, 0, PeriodUnit.MONTH, 1, 50, 1, 10, true, true)));
+        when(entitlementPeriodRepository.findByPeriodId(anyString())).thenReturn(Optional.empty());
+        new MonthlyFreeCreditService(grantRepository, subscriptionRepository, grantWriter, expiryService,
+                planCatalogPort, entitlementPeriodRepository)
                 .ensureCurrentPeriod("user-1", now);
 
         verifyNoInteractions(grantWriter);

@@ -3,6 +3,7 @@ package com.techmap.payment.presentation.exception;
 import com.techmap.payment.application.common.ApiResponse;
 import com.techmap.payment.application.common.AppException;
 import com.techmap.payment.application.common.ErrorCode;
+import com.techmap.payment.infrastructure.subscription.persistence.PlanCatalogVersionStore;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
@@ -19,6 +20,22 @@ public class GlobalExceptionHandler {
         ErrorCode errorCode = ex.getErrorCode();
         return ResponseEntity.status(errorCode.getStatusCode())
                 .body(ApiResponse.error(errorCode.getCode(), errorCode.getMessage()));
+    }
+
+    @ExceptionHandler(PlanCatalogVersionStore.CatalogVersionConflictException.class)
+    public ResponseEntity<ApiResponse<Long>> handleCatalogConflict(
+            PlanCatalogVersionStore.CatalogVersionConflictException ex) {
+        return ResponseEntity.status(ErrorCode.CATALOG_VERSION_CONFLICT.getStatusCode())
+                .body(ApiResponse.<Long>builder().code(ErrorCode.CATALOG_VERSION_CONFLICT.getCode())
+                        .message(ErrorCode.CATALOG_VERSION_CONFLICT.getMessage())
+                        .data(ex.getCurrentSequence()).build());
+    }
+
+    @ExceptionHandler(PlanCatalogVersionStore.CatalogValidationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleInvalidCatalog(
+            PlanCatalogVersionStore.CatalogValidationException ex) {
+        return ResponseEntity.status(ErrorCode.CATALOG_INVALID.getStatusCode())
+                .body(ApiResponse.error(ErrorCode.CATALOG_INVALID.getCode(), ex.getMessage()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

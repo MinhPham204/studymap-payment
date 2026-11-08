@@ -23,6 +23,8 @@ public class PlanCatalogProperties {
     @Valid
     private PlanConfig pro = new PlanConfig();
     @Valid
+    private PlanConfig premium = new PlanConfig();
+    @Valid
     private List<CreditPackageConfig> creditPackages = new ArrayList<>();
 
     @Data
@@ -51,7 +53,8 @@ public class PlanCatalogProperties {
         public boolean isSellableConfigurationValid() {
             if (!active) return true;
             if (planType == PlanType.FREE) return amountVnd == 0;
-            return planType == PlanType.PRO && amountVnd > 0 && creditsPerPeriod > 0;
+            return (planType == PlanType.PRO || planType == PlanType.PREMIUM)
+                    && amountVnd > 0 && creditsPerPeriod > 0;
         }
     }
 

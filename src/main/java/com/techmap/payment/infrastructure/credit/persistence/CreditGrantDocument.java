@@ -53,6 +53,7 @@ public class CreditGrantDocument {
 
     @Field("order_id")
     private String orderId;
+    private String periodId;
 
     @Indexed(unique = true)
     @Field("grant_key")

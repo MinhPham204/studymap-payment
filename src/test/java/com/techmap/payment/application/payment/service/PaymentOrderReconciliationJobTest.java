@@ -30,11 +30,13 @@ class PaymentOrderReconciliationJobTest {
     @Mock PaymentOrderPersistencePort orderPersistence;
     @Mock PaymentGatewayPort paymentGateway;
     @Mock PaymentFulfillmentService fulfillmentService;
+    @Mock CreatePaymentOrderService createPaymentOrderService;
     private PaymentOrderReconciliationJob job;
 
     @BeforeEach
     void setUp() {
-        job = new PaymentOrderReconciliationJob(orderRepository, orderPersistence, paymentGateway, fulfillmentService);
+        job = new PaymentOrderReconciliationJob(orderRepository, orderPersistence, paymentGateway, fulfillmentService,
+                createPaymentOrderService);
         ReflectionTestUtils.setField(job, "minimumAgeSeconds", 30L);
         when(orderRepository.findTop100ByStatusInAndCreatedAtBeforeOrderByCreatedAtAsc(any(), any()))
                 .thenReturn(List.of(order(PaymentOrderStatus.PENDING)));
@@ -91,6 +93,44 @@ class PaymentOrderReconciliationJobTest {
         job.reconcileOnce();
 
         verify(fulfillmentService).fulfill(argThat(notification -> notification.amountVnd() == 50000));
+    }
+
+    @Test
+    void providerConfirmedCanceledUpgradeReleasesItsReservedValue() {
+        PaymentOrderDocument canceledUpgrade = order(PaymentOrderStatus.PENDING);
+        canceledUpgrade.setOrderType(PaymentOrderType.PLAN_UPGRADE);
+        canceledUpgrade.setProductSnapshot(new PaymentOrderSnapshot("PREMIUM", "Premium", 150000, "VND",
+                PlanType.PREMIUM, 1200, PeriodUnit.MONTH, 1, 100, 200,
+                180000, "period-pro", 30000, 30000));
+        when(orderRepository.findTop100ByStatusInAndCreatedAtBeforeOrderByCreatedAtAsc(any(), any()))
+                .thenReturn(List.of(canceledUpgrade));
+        when(paymentGateway.getPaymentLink(7001)).thenReturn(link("CANCELLED", 150000, 0, null, "link-1"));
+        when(orderPersistence.save(any())).thenAnswer(call -> call.getArgument(0));
+
+        job.reconcileOnce();
+
+        ArgumentCaptor<com.techmap.payment.domain.payment.PaymentOrder> captor =
+                ArgumentCaptor.forClass(com.techmap.payment.domain.payment.PaymentOrder.class);
+        verify(orderPersistence).save(captor.capture());
+        assertThat(captor.getValue().status()).isEqualTo(PaymentOrderStatus.CANCELLED);
+        verify(createPaymentOrderService).releaseUpgradeReservation(captor.getValue());
+        verifyNoInteractions(fulfillmentService);
+    }
+
+    @Test
+    void providerTimeoutKeepsUpgradeHoldUntilStatusCanBeReconciled() {
+        PaymentOrderDocument pendingUpgrade = order(PaymentOrderStatus.PENDING);
+        pendingUpgrade.setOrderType(PaymentOrderType.PLAN_UPGRADE);
+        pendingUpgrade.setProductSnapshot(new PaymentOrderSnapshot("PREMIUM", "Premium", 150000, "VND",
+                PlanType.PREMIUM, 1200, PeriodUnit.MONTH, 1, 100, 200,
+                180000, "period-pro", 30000, 30000));
+        when(orderRepository.findTop100ByStatusInAndCreatedAtBeforeOrderByCreatedAtAsc(any(), any()))
+                .thenReturn(List.of(pendingUpgrade));
+        when(paymentGateway.getPaymentLink(7001)).thenThrow(new IllegalStateException("provider timeout"));
+
+        job.reconcileOnce();
+
+        verifyNoInteractions(orderPersistence, fulfillmentService, createPaymentOrderService);
     }
 
     private PaymentGatewayPort.PaymentLink link(String status, long amount, long paid,

@@ -14,6 +14,7 @@ import com.techmap.payment.infrastructure.credit.persistence.*;
 import com.techmap.payment.infrastructure.messaging.PaymentOutboxRepository;
 import com.techmap.payment.infrastructure.subscription.persistence.SubscriptionDocument;
 import com.techmap.payment.infrastructure.subscription.persistence.SubscriptionRepository;
+import com.techmap.payment.infrastructure.subscription.persistence.EntitlementPeriodRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -35,6 +36,7 @@ class CreditGrantDebitWorkerTest {
     @Mock CreditGrantRepository grantRepository;
     @Mock CreditTransactionAllocationRepository allocationRepository;
     @Mock SubscriptionRepository subscriptionRepository;
+    @Mock EntitlementPeriodRepository entitlementPeriodRepository;
     @Mock CreditAccountPersistencePort accountPort;
     @Mock CreditTransactionPersistencePort transactionPort;
     @Mock PaymentOutboxRepository outboxRepository;
@@ -44,7 +46,7 @@ class CreditGrantDebitWorkerTest {
     @BeforeEach
     void setup() {
         worker = new CreditGrantDebitWorker(grantRepository, allocationRepository, subscriptionRepository,
-                accountPort, transactionPort, outboxRepository, monthlyFreeCreditService);
+                entitlementPeriodRepository, accountPort, transactionPort, outboxRepository, monthlyFreeCreditService);
         lenient().when(accountPort.findOrCreateByUserId("user-1")).thenReturn(
                 new CreditAccount("account-1", "user-1", 0, 100, 0, true, null, null, null));
         lenient().when(accountPort.updateBalanceProjection(eq("user-1"), anyLong(), anyLong()))

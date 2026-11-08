@@ -93,6 +93,18 @@ payment:
       max-roadmaps: 50
       active: ${PAYMENT_PRO_ACTIVE:true}
       visible: true
+    premium:
+      code: PREMIUM
+      display-name: MeMap Premium
+      plan-type: PREMIUM
+      amount-vnd: ${PAYMENT_PREMIUM_AMOUNT_VND:0}
+      period-unit: MONTH
+      period-count: 1
+      credits-per-period: ${PAYMENT_PREMIUM_CREDITS_PER_PERIOD:0}
+      storage-gb: ${PAYMENT_PREMIUM_UPLOAD_GB:0}
+      max-roadmaps: ${PAYMENT_PREMIUM_ROADMAPS_PER_PERIOD:0}
+      active: ${PAYMENT_PREMIUM_ACTIVE:false}
+      visible: ${PAYMENT_PREMIUM_VISIBLE:false}
     credit-packages:
       - code: ${PAYMENT_CREDIT_PACKAGE_1_CODE:CREDIT_100}
         display-name: ${PAYMENT_CREDIT_PACKAGE_1_DISPLAY_NAME:100 Credit}

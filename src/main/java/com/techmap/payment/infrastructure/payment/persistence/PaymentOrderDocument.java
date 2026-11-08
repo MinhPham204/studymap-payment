@@ -26,6 +26,7 @@ import java.time.Instant;
 @AllArgsConstructor
 @CompoundIndexes({
         @CompoundIndex(name = "order_status_created_idx", def = "{'status': 1, 'created_at': 1}"),
+        @CompoundIndex(name = "admin_user_status_created_idx", def = "{'user_id': 1, 'status': 1, 'created_at': -1}"),
         @CompoundIndex(name = "user_request_key_unique_idx", def = "{'user_id': 1, 'request_key': 1}", unique = true)
 })
 public class PaymentOrderDocument {

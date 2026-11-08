@@ -32,7 +32,17 @@ public class PaymentOrderCheckoutService {
                     order.orderCode(), order.productSnapshot().amountVnd(), description,
                     null, null, expiresAt));
         } catch (RuntimeException providerError) {
-            link = recoverExistingLink(order);
+            try {
+                link = recoverExistingLink(order);
+            } catch (RuntimeException recoveryFailure) {
+                PaymentOrder expired = new PaymentOrder(order.id(), order.orderCode(), order.userId(), order.orderType(),
+                        order.productSnapshot(), PaymentOrderStatus.EXPIRED, order.provider(), order.paymentLinkId(),
+                        order.checkoutUrl(), expiresAt, order.paidAt(), order.fulfilledAt(), "PAYOS_LINK_CREATION_FAILED",
+                        order.requestKey(), order.requestFingerprint(), order.createdAt(), Instant.now(), order.version());
+                PaymentOrder savedExpired = orderPersistence.save(expired);
+                createOrderService.releaseUpgradeReservation(savedExpired);
+                throw recoveryFailure;
+            }
         }
         if (link.orderCode() != order.orderCode() || link.amountVnd() != order.productSnapshot().amountVnd()
                 || link.checkoutUrl() == null || link.checkoutUrl().isBlank()) {
@@ -80,7 +90,9 @@ public class PaymentOrderCheckoutService {
                 order.productSnapshot(), PaymentOrderStatus.CANCELLED, order.provider(), order.paymentLinkId(),
                 order.checkoutUrl(), order.linkExpiresAt(), order.paidAt(), order.fulfilledAt(), order.reviewReason(),
                 order.requestKey(), order.requestFingerprint(), order.createdAt(), Instant.now(), order.version());
-        return orderPersistence.save(updated);
+        PaymentOrder saved = orderPersistence.save(updated);
+        createOrderService.releaseUpgradeReservation(saved);
+        return saved;
     }
 
     private PaymentGatewayPort.PaymentLink recoverExistingLink(PaymentOrder order) {

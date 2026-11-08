@@ -22,9 +22,15 @@ public enum ErrorCode {
     PAYMENT_PROVIDER_ERROR(7055, "Payment provider is temporarily unavailable", HttpStatus.BAD_GATEWAY),
     PAYMENT_SIGNATURE_INVALID(7056, "Invalid payment provider signature", HttpStatus.BAD_REQUEST),
     PAYMENT_FULFILLMENT_CONFLICT(7057, "Payment order requires manual reconciliation", HttpStatus.CONFLICT),
+    CATALOG_VERSION_CONFLICT(7060, "Catalog changed while it was being edited", HttpStatus.CONFLICT),
+    CATALOG_ENTRY_NOT_FOUND(7061, "Catalog entry not found", HttpStatus.NOT_FOUND),
+    CATALOG_INVALID(7062, "Catalog values are invalid", HttpStatus.BAD_REQUEST),
+    SUPPORT_CASE_NOT_FOUND(7070, "Support case was not found", HttpStatus.NOT_FOUND),
+    SUPPORT_CASE_CONFLICT(7071, "Support case is assigned or changed by another admin", HttpStatus.CONFLICT),
 
     // Subscription errors (7010-7019)
     PLAN_LIMITS_UNAVAILABLE(7015, "Plan limits are unavailable", HttpStatus.SERVICE_UNAVAILABLE),
+    ENTITLEMENT_QUOTA_EXCEEDED(7016, "The entitlement quota has been reached", HttpStatus.PAYMENT_REQUIRED),
     INVALID_PLAN(7011, "Invalid plan", HttpStatus.BAD_REQUEST),
     ALREADY_SUBSCRIBED(7012, "Already subscribed to this plan", HttpStatus.CONFLICT),
     NO_ACTIVE_SUBSCRIPTION(7013, "No active subscription", HttpStatus.NOT_FOUND),
