@@ -52,11 +52,33 @@ class PlanCatalogVersionStoreTest {
     @Test
     void rejectsInvalidPriceBeforeWriting() {
         List<Plan> invalidPlans = List.of(free(), new Plan("PRO", "Pro", PlanType.PRO, 0,
-                PeriodUnit.MONTH, 1, 500, 20, 50, true, true));
+                PeriodUnit.MONTH, 1, 500, 20, 50, true, true), premium());
 
         assertThatThrownBy(() -> store.publish(0, "admin-1", invalidPlans, packages()))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(publisher, never()).publish(eq(0L), eq("admin-1"), eq(invalidPlans), eq(packages()), any());
+    }
+
+    @Test
+    void rejectsMissingPremiumAndUnsupportedTierBeforeWriting() {
+        assertThatThrownBy(() -> store.publish(0, "admin-1", List.of(free(), pro()), packages()))
+                .isInstanceOf(IllegalArgumentException.class);
+        List<Plan> unsupported = List.of(free(), pro(), premium(),
+                new Plan("ENTERPRISE", "Enterprise", PlanType.ENTERPRISE, 200000,
+                        PeriodUnit.MONTH, 1, 1000, 100, -1, true, true));
+        assertThatThrownBy(() -> store.publish(0, "admin-1", unsupported, packages()))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(publisher, never()).publish(eq(0L), eq("admin-1"), any(), any(), any());
+    }
+
+    @Test
+    void rejectsFreeThatIsDisabledOrHidden() {
+        for (Plan invalidFree : List.of(
+                new Plan("FREE", "Free", PlanType.FREE, 0, PeriodUnit.MONTH, 1, 50, 1, 5, false, true),
+                new Plan("FREE", "Free", PlanType.FREE, 0, PeriodUnit.MONTH, 1, 50, 1, 5, true, false))) {
+            assertThatThrownBy(() -> store.publish(0, "admin-1", List.of(invalidFree, pro(), premium()), packages()))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
     }
 
     @Test
@@ -82,9 +104,14 @@ class PlanCatalogVersionStoreTest {
     }
 
     private List<Plan> plans() {
-        return List.of(free(), new Plan("PRO", "Pro", PlanType.PRO, 99000,
-                PeriodUnit.MONTH, 1, 500, 20, 50, true, true));
+        return List.of(free(), pro(), premium());
     }
+
+    private Plan pro() { return new Plan("PRO", "Pro", PlanType.PRO, 99000,
+            PeriodUnit.MONTH, 1, 500, 20, 50, true, true); }
+
+    private Plan premium() { return new Plan("PREMIUM", "Premium", PlanType.PREMIUM, 199000,
+            PeriodUnit.MONTH, 1, 1000, 50, -1, false, false); }
 
     private Plan free() {
         return new Plan("FREE", "Free", PlanType.FREE, 0,
@@ -99,6 +126,7 @@ class PlanCatalogVersionStoreTest {
         PlanCatalogProperties properties = new PlanCatalogProperties();
         properties.setFree(configuration("FREE", "Free", PlanType.FREE, 0, 50));
         properties.setPro(configuration("PRO", "Pro", PlanType.PRO, 99000, 500));
+        properties.setPremium(configuration("PREMIUM", "Premium", PlanType.PREMIUM, 199000, 1000));
         PlanCatalogProperties.CreditPackageConfig creditPackage = new PlanCatalogProperties.CreditPackageConfig();
         creditPackage.setCode("CREDIT_100");
         creditPackage.setDisplayName("100 credits");

@@ -10,6 +10,7 @@ import com.techmap.payment.domain.subscription.PlanType;
 import com.techmap.payment.domain.subscription.Subscription;
 import com.techmap.payment.domain.subscription.SubscriptionStatus;
 import com.techmap.payment.infrastructure.subscription.persistence.EntitlementPeriodRepository;
+import com.techmap.payment.infrastructure.subscription.persistence.EntitlementPeriodDocument;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -48,5 +49,32 @@ class GetEffectivePlanLimitsServiceTest {
         assertThat(limits.creditsPerPeriod()).isEqualTo(500);
         assertThat(limits.uploadBytesPerPeriod()).isEqualTo(20L * 1_073_741_824L);
         assertThat(limits.maxRoadmaps()).isEqualTo(50);
+    }
+
+    @Test
+    void keepsCurrentPeriodSnapshotAfterCatalogBenefitsChange() {
+        Instant start = Instant.now().minusSeconds(600);
+        Instant end = Instant.now().plusSeconds(3600);
+        when(currentSubscription.getCurrent("user-1")).thenReturn(new Subscription("sub-1", "user-1",
+                null, null, PlanType.PREMIUM, SubscriptionStatus.ACTIVE, start, end,
+                false, true, start, start, null));
+        when(planCatalog.findByType(PlanType.PREMIUM)).thenReturn(Optional.of(new Plan("PREMIUM", "Premium",
+                PlanType.PREMIUM, 220000, PeriodUnit.MONTH, 1, 2000, 100, -1, true, true)));
+        EntitlementPeriodDocument current = EntitlementPeriodDocument.builder().periodId("period-premium")
+                .userId("user-1").planCode("PREMIUM").creditQuota(1000).uploadQuotaBytes(40L)
+                .roadmapQuota(20).creditUsed(100).uploadUsedBytes(4L).roadmapsCreated(3)
+                .periodStart(start).periodEnd(end).status("ACTIVE").build();
+        when(periodRepository.findTopByUserIdAndStatusAndPeriodStartLessThanEqualAndPeriodEndGreaterThanOrderByPeriodStartDesc(
+                org.mockito.ArgumentMatchers.eq("user-1"), org.mockito.ArgumentMatchers.eq("ACTIVE"),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(Optional.of(current));
+
+        var limits = new GetEffectivePlanLimitsService(currentSubscription, planCatalog, periodRepository,
+                monthlyFreeCreditService).getForUser("user-1");
+
+        assertThat(limits.periodSnapshot()).isTrue();
+        assertThat(limits.creditsPerPeriod()).isEqualTo(1000);
+        assertThat(limits.uploadBytesPerPeriod()).isEqualTo(40);
+        assertThat(limits.maxRoadmaps()).isEqualTo(20);
+        assertThat(limits.creditUsed()).isEqualTo(100);
     }
 }
