@@ -44,7 +44,7 @@ public class SubscriptionExpirationWriter {
     public boolean expire(String subscriptionId, String userId, Instant expectedPeriodEnd, Instant now) {
         Query claim = Query.query(Criteria.where("_id").is(subscriptionId)
                 .and("user_id").is(userId).and("is_active").is(true)
-                .and("plan_type").is(PlanType.PRO).and("status").is(SubscriptionStatus.ACTIVE)
+                .and("plan_type").nin(PlanType.FREE).and("status").is(SubscriptionStatus.ACTIVE)
                 .and("current_period_end").lte(now));
         Update transition = new Update().set("plan_type", PlanType.FREE)
                 .set("status", SubscriptionStatus.ACTIVE).set("current_period_start", now)

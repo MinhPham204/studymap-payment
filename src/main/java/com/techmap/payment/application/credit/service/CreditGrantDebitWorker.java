@@ -22,6 +22,8 @@ import com.techmap.payment.infrastructure.config.RabbitConfig;
 import com.techmap.payment.infrastructure.messaging.PaymentOutboxDocument;
 import com.techmap.payment.infrastructure.messaging.PaymentOutboxRepository;
 import com.techmap.payment.infrastructure.subscription.persistence.SubscriptionRepository;
+import com.techmap.payment.infrastructure.subscription.persistence.EntitlementPeriodRepository;
+import com.techmap.payment.infrastructure.subscription.persistence.EntitlementPeriodDocument;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +38,7 @@ public class CreditGrantDebitWorker {
     private final CreditGrantRepository grantRepository;
     private final CreditTransactionAllocationRepository allocationRepository;
     private final SubscriptionRepository subscriptionRepository;
+    private final EntitlementPeriodRepository entitlementPeriodRepository;
     private final CreditAccountPersistencePort accountPort;
     private final CreditTransactionPersistencePort transactionPort;
     private final PaymentOutboxRepository outboxRepository;
@@ -48,7 +51,7 @@ public class CreditGrantDebitWorker {
         monthlyFreeCreditService.ensureCurrentPeriod(command.userId(), now);
         var account = accountPort.findOrCreateByUserId(command.userId());
         CreditSource entitlementSource = subscriptionRepository.findByUserIdAndActiveTrue(command.userId())
-                .filter(subscription -> subscription.getPlanType() == PlanType.PRO
+                .filter(subscription -> subscription.getPlanType() != null && subscription.getPlanType().isPaid()
                         && subscription.getStatus() == SubscriptionStatus.ACTIVE
                         && subscription.getCurrentPeriodStart() != null
                         && !subscription.getCurrentPeriodStart().isAfter(now)
@@ -58,7 +61,11 @@ public class CreditGrantDebitWorker {
                 .orElse(CreditSource.FREE);
 
         List<CreditGrantDocument> prioritized = new ArrayList<>();
-        prioritized.addAll(availableGrants(command.userId(), entitlementSource, now));
+        List<CreditGrantDocument> entitlementGrants = availableGrants(command.userId(), entitlementSource, now);
+        if (entitlementSource == CreditSource.PRO) {
+            entitlementGrants = entitlementGrants.stream().filter(grant -> !hasActiveUpgradeHold(grant, now)).toList();
+        }
+        prioritized.addAll(entitlementGrants);
         prioritized.addAll(availableGrants(command.userId(), CreditSource.PURCHASE, now));
         long totalAvailable = prioritized.stream().mapToLong(CreditGrantDocument::getRemainingAmount).sum();
         if (totalAvailable < command.amount()) throw new AppException(ErrorCode.INSUFFICIENT_CREDITS);
@@ -72,6 +79,15 @@ public class CreditGrantDebitWorker {
             grant.setRemainingAmount(grant.getRemainingAmount() - allocated);
             if (grant.getRemainingAmount() == 0) grant.setStatus(CreditGrantStatus.DEPLETED);
             grantRepository.save(grant);
+            if ((grant.getSource() == CreditSource.PRO || grant.getSource() == CreditSource.FREE)
+                    && grant.getPeriodId() != null) {
+                entitlementPeriodRepository.findByPeriodId(grant.getPeriodId())
+                        .filter(period -> "ACTIVE".equals(period.getStatus()))
+                        .ifPresent(period -> {
+                            period.setCreditUsed(period.getCreditUsed() + allocated);
+                            entitlementPeriodRepository.save(period);
+                        });
+            }
             remainingToDebit -= allocated;
             allocationDocs.add(CreditTransactionAllocationDocument.builder()
                     .grantId(grant.getId()).source(grant.getSource()).amount(allocated).build());
@@ -110,5 +126,19 @@ public class CreditGrantDebitWorker {
                 .findByUserIdAndSourceAndStatusAndStartsAtLessThanEqualAndRemainingAmountGreaterThanAndExpiresAtIsNull(
                         userId, source, CreditGrantStatus.ACTIVE, now, 0));
         return available;
+    }
+
+    private boolean hasActiveUpgradeHold(CreditGrantDocument grant, Instant now) {
+        if (grant.getOrderId() == null) return false;
+        EntitlementPeriodDocument period = entitlementPeriodRepository.findBySourceOrderId(grant.getOrderId()).orElse(null);
+        if (period == null || period.getReservedUpgradeOrderId() == null) return false;
+        if (period.getReservedUpgradeExpiresAt() != null && !period.getReservedUpgradeExpiresAt().isAfter(now)) {
+            period.setReservedUpgradeOrderId(null);
+            period.setReservedUpgradeValueVnd(0);
+            period.setReservedUpgradeExpiresAt(null);
+            entitlementPeriodRepository.save(period);
+            return false;
+        }
+        return true;
     }
 }

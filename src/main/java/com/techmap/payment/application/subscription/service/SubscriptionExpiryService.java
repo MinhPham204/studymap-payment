@@ -19,7 +19,7 @@ public class SubscriptionExpiryService {
 
     public void ensureExpiredForUser(String userId, Instant now) {
         subscriptionRepository.findByUserIdAndActiveTrue(userId)
-                .filter(subscription -> subscription.getPlanType() == PlanType.PRO
+                .filter(subscription -> subscription.getPlanType() != null && subscription.getPlanType().isPaid()
                         && subscription.getStatus() == SubscriptionStatus.ACTIVE
                         && subscription.getCurrentPeriodEnd() != null
                         && !subscription.getCurrentPeriodEnd().isAfter(now))
@@ -30,8 +30,9 @@ public class SubscriptionExpiryService {
     @Scheduled(fixedDelayString = "${payment.subscription.expiry.interval-ms:60000}")
     public void expireEndedSubscriptions() {
         Instant now = Instant.now();
-        subscriptionRepository.findTop100ByPlanTypeAndStatusAndActiveTrueAndCurrentPeriodEndLessThanEqualOrderByCurrentPeriodEndAsc(
-                        PlanType.PRO, SubscriptionStatus.ACTIVE, now)
+        subscriptionRepository.findTop100ByPlanTypeInAndStatusAndActiveTrueAndCurrentPeriodEndLessThanEqualOrderByCurrentPeriodEndAsc(
+                        java.util.Arrays.stream(PlanType.values()).filter(PlanType::isPaid).toList(),
+                        SubscriptionStatus.ACTIVE, now)
                 .forEach(subscription -> expirationWriter.expire(subscription.getId(), subscription.getUserId(),
                         subscription.getCurrentPeriodEnd(), now));
     }

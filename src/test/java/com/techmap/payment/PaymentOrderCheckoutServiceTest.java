@@ -24,6 +24,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -95,7 +96,29 @@ class PaymentOrderCheckoutServiceTest {
                 "PRO_MONTHLY", "key-2"))
                 .isInstanceOf(AppException.class)
                 .extracting("errorCode").isEqualTo(ErrorCode.PAYMENT_PROVIDER_ERROR);
-        verify(orderPersistence, never()).save(any());
+        verify(orderPersistence).save(argThat(saved -> saved.status() == PaymentOrderStatus.EXPIRED));
+    }
+
+    @Test
+    void payOsLinkFailureReleasesUpgradeHold() {
+        PaymentOrder upgrade = new PaymentOrder("upgrade-1", 87654321, "user-1", PaymentOrderType.PLAN_UPGRADE,
+                new PaymentOrderSnapshot("PREMIUM_MONTHLY", "Premium", 150000, "VND", PlanType.PREMIUM,
+                        1200, PeriodUnit.MONTH, 1, 100, 200, 180000, "period-pro", 30000, 30000),
+                PaymentOrderStatus.PENDING, "PAYOS", null, null, null, null, null, null,
+                "key-upgrade", "PLAN_UPGRADE:PREMIUM_MONTHLY", Instant.now(), Instant.now(), 0L);
+        when(createOrderService.create("user-1", PaymentOrderType.PLAN_UPGRADE, "PREMIUM_MONTHLY", "key-upgrade"))
+                .thenReturn(upgrade);
+        when(orderPersistence.save(any())).thenAnswer(call -> call.getArgument(0));
+        when(paymentGateway.createPaymentLink(any())).thenThrow(new RuntimeException("provider unavailable"));
+        when(paymentGateway.getPaymentLink(87654321)).thenThrow(new RuntimeException("provider unavailable"));
+
+        assertThatThrownBy(() -> service.createCheckout("user-1", PaymentOrderType.PLAN_UPGRADE,
+                "PREMIUM_MONTHLY", "key-upgrade"))
+                .isInstanceOf(AppException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.PAYMENT_PROVIDER_ERROR);
+
+        verify(createOrderService).releaseUpgradeReservation(argThat(saved ->
+                saved.status() == PaymentOrderStatus.EXPIRED && saved.orderType() == PaymentOrderType.PLAN_UPGRADE));
     }
 
     @Test

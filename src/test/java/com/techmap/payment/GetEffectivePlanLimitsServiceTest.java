@@ -3,11 +3,13 @@ package com.techmap.payment;
 import com.techmap.payment.application.subscription.port.in.GetCurrentSubscriptionUseCase;
 import com.techmap.payment.application.subscription.port.out.PlanCatalogPort;
 import com.techmap.payment.application.subscription.service.GetEffectivePlanLimitsService;
+import com.techmap.payment.application.credit.service.MonthlyFreeCreditService;
 import com.techmap.payment.domain.subscription.PeriodUnit;
 import com.techmap.payment.domain.subscription.Plan;
 import com.techmap.payment.domain.subscription.PlanType;
 import com.techmap.payment.domain.subscription.Subscription;
 import com.techmap.payment.domain.subscription.SubscriptionStatus;
+import com.techmap.payment.infrastructure.subscription.persistence.EntitlementPeriodRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -23,6 +25,8 @@ import static org.mockito.Mockito.when;
 class GetEffectivePlanLimitsServiceTest {
     @Mock GetCurrentSubscriptionUseCase currentSubscription;
     @Mock PlanCatalogPort planCatalog;
+    @Mock EntitlementPeriodRepository periodRepository;
+    @Mock MonthlyFreeCreditService monthlyFreeCreditService;
 
     @Test
     void readsEntitlementsFromTheUsersEffectivePlan() {
@@ -32,13 +36,17 @@ class GetEffectivePlanLimitsServiceTest {
                 false, true, now, now, null));
         when(planCatalog.findByType(PlanType.PRO)).thenReturn(Optional.of(new Plan("PRO_MONTHLY", "Pro",
                 PlanType.PRO, 99000, PeriodUnit.MONTH, 1, 500, 20, 50, true, true)));
+        when(periodRepository.findTopByUserIdAndStatusAndPeriodStartLessThanEqualAndPeriodEndGreaterThanOrderByPeriodStartDesc(
+                org.mockito.ArgumentMatchers.eq("user-1"), org.mockito.ArgumentMatchers.eq("ACTIVE"),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(Optional.empty());
 
-        var limits = new GetEffectivePlanLimitsService(currentSubscription, planCatalog).getForUser("user-1");
+        var limits = new GetEffectivePlanLimitsService(currentSubscription, planCatalog, periodRepository,
+                monthlyFreeCreditService).getForUser("user-1");
 
         assertThat(limits.planType()).isEqualTo(PlanType.PRO);
         assertThat(limits.planCode()).isEqualTo("PRO_MONTHLY");
         assertThat(limits.creditsPerPeriod()).isEqualTo(500);
-        assertThat(limits.storageGb()).isEqualTo(20);
+        assertThat(limits.uploadBytesPerPeriod()).isEqualTo(20L * 1_073_741_824L);
         assertThat(limits.maxRoadmaps()).isEqualTo(50);
     }
 }

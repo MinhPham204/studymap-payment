@@ -25,6 +25,7 @@ public class PaymentOrderReconciliationJob {
     private final PaymentOrderPersistencePort orderPersistence;
     private final PaymentGatewayPort paymentGateway;
     private final PaymentFulfillmentService fulfillmentService;
+    private final CreatePaymentOrderService createPaymentOrderService;
     @Value("${payment.reconciliation.minimum-age-seconds:30}")
     private long minimumAgeSeconds;
 
@@ -76,7 +77,8 @@ public class PaymentOrderReconciliationJob {
 
     private void updateTerminalStatus(PaymentOrderDocument document, PaymentOrderStatus status) {
         PaymentOrder order = toDomain(document);
-        orderPersistence.save(copyWithStatus(order, status, null));
+        PaymentOrder saved = orderPersistence.save(copyWithStatus(order, status, null));
+        createPaymentOrderService.releaseUpgradeReservation(saved);
     }
 
     private void markReview(PaymentOrderDocument document, String reason) {

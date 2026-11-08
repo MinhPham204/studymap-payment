@@ -28,10 +28,16 @@ public class FreeCreditGrantWriter {
     @Transactional
     public CreditGrantDocument create(String userId, String periodKey, Instant startsAt,
                                      Instant expiresAt, Instant issuedAt) {
+        return create(userId, periodKey, startsAt, expiresAt, issuedAt, null);
+    }
+
+    @Transactional
+    public CreditGrantDocument create(String userId, String periodKey, Instant startsAt,
+                                      Instant expiresAt, Instant issuedAt, String periodId) {
         String grantKey = "FREE:" + userId + ":" + periodKey;
         CreditGrantDocument grant = grantRepository.save(CreditGrantDocument.builder()
                 .userId(userId).source(CreditSource.FREE).originalAmount(50).remainingAmount(50)
-                .startsAt(startsAt).expiresAt(expiresAt).periodKey(periodKey).grantKey(grantKey)
+                .startsAt(startsAt).expiresAt(expiresAt).periodKey(periodKey).periodId(periodId).grantKey(grantKey)
                 .status(CreditGrantStatus.ACTIVE).build());
         var account = accountPort.findOrCreateByUserId(userId);
         accountPort.addBalance(userId, 50, 50);

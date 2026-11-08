@@ -25,6 +25,10 @@ import com.techmap.payment.infrastructure.payment.persistence.PaymentRecordDocum
 import com.techmap.payment.infrastructure.payment.persistence.PaymentRecordRepository;
 import com.techmap.payment.infrastructure.subscription.persistence.SubscriptionDocument;
 import com.techmap.payment.infrastructure.subscription.persistence.SubscriptionRepository;
+import com.techmap.payment.infrastructure.subscription.persistence.EntitlementPeriodDocument;
+import com.techmap.payment.infrastructure.subscription.persistence.EntitlementPeriodRepository;
+import com.techmap.payment.infrastructure.subscription.persistence.PlanUpgradeValueLedgerDocument;
+import com.techmap.payment.infrastructure.subscription.persistence.PlanUpgradeValueLedgerRepository;
 import com.techmap.payment.infrastructure.subscription.persistence.RenewalReminderRepository;
 import com.techmap.payment.infrastructure.subscription.persistence.RenewalReminderStatus;
 import lombok.RequiredArgsConstructor;
@@ -45,6 +49,8 @@ public class PaymentFulfillmentService {
     private final CreditAccountRepository accountRepository;
     private final CreditTransactionRepository creditTransactionRepository;
     private final SubscriptionRepository subscriptionRepository;
+    private final EntitlementPeriodRepository entitlementPeriodRepository;
+    private final PlanUpgradeValueLedgerRepository upgradeLedgerRepository;
     private final RenewalReminderRepository renewalReminderRepository;
     private final PaymentOutboxRepository outboxRepository;
 
@@ -79,6 +85,11 @@ public class PaymentFulfillmentService {
                 && order.status() != PaymentOrderStatus.EXPIRED)) {
             return "ORDER_STATE_CONFLICT";
         }
+        if (order.orderType() == PaymentOrderType.PLAN_UPGRADE && !hasValidUpgradeReservation(order,
+                notification.paidAt() == null ? Instant.now() : notification.paidAt())) {
+            saveReviewRequired(order, "UPGRADE_RESERVATION_MISSING_OR_STALE");
+            return "REVIEW_REQUIRED";
+        }
 
         var existingPayment = paymentRepository.findByOrderId(order.id());
         if (existingPayment.isPresent()) {
@@ -105,7 +116,7 @@ public class PaymentFulfillmentService {
                 .paidAt(paidAt)
                 .build());
 
-        CreditSource source = order.orderType() == PaymentOrderType.PRO_PERIOD ? CreditSource.PRO : CreditSource.PURCHASE;
+        CreditSource source = order.orderType() == PaymentOrderType.CREDIT_TOP_UP ? CreditSource.PURCHASE : CreditSource.PRO;
         CreditGrantDocument grant = grantRepository.save(createGrant(order, source, paidAt));
         boolean grantAvailable = !grant.getStartsAt().isAfter(paidAt)
                 && (grant.getExpiresAt() == null || grant.getExpiresAt().isAfter(paidAt));
@@ -127,11 +138,45 @@ public class PaymentFulfillmentService {
                 .active(true)
                 .build());
 
-        if (order.orderType() == PaymentOrderType.PRO_PERIOD) {
+        if (order.orderType() == PaymentOrderType.PRO_PERIOD || order.orderType() == PaymentOrderType.PLAN_UPGRADE) {
             activatePro(order, paidAt);
+            CreditGrantDocument periodGrant = grantRepository.findByGrantKey(CreditSource.PRO.name() + ":" + order.id())
+                    .orElseThrow(() -> new AppException(ErrorCode.PAYMENT_FULFILLMENT_CONFLICT));
+            EntitlementPeriodDocument newPeriod = entitlementPeriodRepository.findBySourceOrderId(order.id()).orElseGet(() ->
+                    entitlementPeriodRepository.save(EntitlementPeriodDocument.builder()
+                            .periodId(order.id()).userId(order.userId())
+                            .subscriptionId(subscriptionRepository.findByUserIdAndActiveTrue(order.userId())
+                                    .map(SubscriptionDocument::getId).orElse(null))
+                            .sourceOrderId(order.id()).planCode(order.productSnapshot().productCode())
+                            .planType(order.productSnapshot().planType()).status("ACTIVE")
+                            .periodStart(periodGrant.getStartsAt()).periodEnd(periodGrant.getExpiresAt())
+                            .priceVnd(order.productSnapshot().listPriceVnd())
+                            .cashPaidVnd(order.productSnapshot().amountVnd())
+                            .carryInVnd(order.productSnapshot().carryInVnd())
+                            .creditQuota(order.productSnapshot().creditAmount())
+                            .uploadQuotaBytes(Math.multiplyExact((long) order.productSnapshot().storageGb(), 1_073_741_824L))
+                            .roadmapQuota(order.productSnapshot().maxRoadmaps())
+                            .creditWeightPercent(50).uploadWeightPercent(30).roadmapWeightPercent(20)
+                            .creditUsed(0).uploadUsedBytes(0).roadmapsCreated(0)
+                            .creditReserved(0).uploadReservedBytes(0).roadmapsReserved(0).build()));
+            if (order.orderType() == PaymentOrderType.PLAN_UPGRADE) {
+                entitlementPeriodRepository.findByPeriodId(order.productSnapshot().sourcePeriodId()).ifPresent(oldPeriod -> {
+                    oldPeriod.setStatus("UPGRADED");
+                    oldPeriod.setReservedUpgradeOrderId(null);
+                    oldPeriod.setReservedUpgradeValueVnd(0);
+                    oldPeriod.setReservedUpgradeExpiresAt(null);
+                    entitlementPeriodRepository.save(oldPeriod);
+                });
+                upgradeLedgerRepository.findByOrderId(order.id()).orElseGet(() -> upgradeLedgerRepository.save(
+                        PlanUpgradeValueLedgerDocument.builder().orderId(order.id()).userId(order.userId())
+                                .fromPeriodId(order.productSnapshot().sourcePeriodId()).toPeriodId(newPeriod.getPeriodId())
+                                .carriedValueVnd(order.productSnapshot().carryInVnd())
+                                .cashPaidVnd(order.productSnapshot().amountVnd())
+                                .destinationValueVnd(order.productSnapshot().listPriceVnd()).createdAt(paidAt).build()));
+            }
             createOutbox(order, "subscription.created", "subscription.created", Map.of(
                     "eventId", eventId(order, "subscription.created"), "userId", order.userId(),
-                    "planType", PlanType.PRO.name(), "orderCode", order.orderCode(),
+                    "planType", order.productSnapshot().planType().name(), "orderCode", order.orderCode(),
                     "periodStart", grant.getStartsAt().toString(), "periodEnd", grant.getExpiresAt().toString()));
         }
         createOutbox(order, "credit.granted", "credit.granted", Map.of(
@@ -146,12 +191,25 @@ public class PaymentFulfillmentService {
         return "FULFILLED";
     }
 
+    private boolean hasValidUpgradeReservation(PaymentOrder order, Instant paidAt) {
+        var snapshot = order.productSnapshot();
+        if (snapshot.sourcePeriodId() == null) return false;
+        var oldPeriod = entitlementPeriodRepository.findByPeriodId(snapshot.sourcePeriodId()).orElse(null);
+        return oldPeriod != null && order.userId().equals(oldPeriod.getUserId())
+                && "ACTIVE".equals(oldPeriod.getStatus())
+                && (order.userId() + ":" + order.requestKey()).equals(oldPeriod.getReservedUpgradeOrderId())
+                && oldPeriod.getReservedUpgradeValueVnd() == snapshot.carryInVnd()
+                && oldPeriod.getReservedUpgradeExpiresAt() != null
+                && !paidAt.isAfter(oldPeriod.getReservedUpgradeExpiresAt());
+    }
+
     private CreditGrantDocument createGrant(PaymentOrder order, CreditSource source, Instant paidAt) {
         Instant startsAt = paidAt;
         Instant expiresAt = null;
         if (source == CreditSource.PRO) {
             SubscriptionDocument current = subscriptionRepository.findByUserIdAndActiveTrue(order.userId()).orElse(null);
-            if (current != null && current.getPlanType() == PlanType.PRO
+            if (order.orderType() != PaymentOrderType.PLAN_UPGRADE
+                    && current != null && current.getPlanType() != null && current.getPlanType().isPaid()
                     && current.getStatus() == SubscriptionStatus.ACTIVE
                     && current.getCurrentPeriodEnd() != null && current.getCurrentPeriodEnd().isAfter(paidAt)) {
                 startsAt = current.getCurrentPeriodEnd();
@@ -166,13 +224,15 @@ public class PaymentFulfillmentService {
                 .remainingAmount(order.productSnapshot().creditAmount())
                 .startsAt(startsAt).expiresAt(expiresAt)
                 .periodKey(null).orderId(order.id()).grantKey(grantKey)
+                .periodId(source == CreditSource.PRO ? order.id() : null)
                 .status(CreditGrantStatus.ACTIVE).build();
     }
 
     private void activatePro(PaymentOrder order, Instant paidAt) {
         SubscriptionDocument subscription = subscriptionRepository.findByUserIdAndActiveTrue(order.userId())
                 .orElseGet(() -> SubscriptionDocument.builder().userId(order.userId()).active(true).build());
-        if (subscription.getPlanType() == PlanType.PRO && subscription.getCurrentPeriodEnd() != null
+        if (subscription.getPlanType() != null && subscription.getPlanType().isPaid()
+                && subscription.getCurrentPeriodEnd() != null
                 && !subscription.getCurrentPeriodEnd().isAfter(paidAt)) {
             renewalReminderRepository.findByUserIdAndExpiredPeriodEnd(order.userId(), subscription.getCurrentPeriodEnd())
                     .filter(reminder -> reminder.getStatus() == RenewalReminderStatus.ACTIVE
@@ -184,14 +244,19 @@ public class PaymentFulfillmentService {
                     });
         }
         Instant start = paidAt;
-        if (subscription.getPlanType() == PlanType.PRO && subscription.getStatus() == SubscriptionStatus.ACTIVE
+        if (order.orderType() != PaymentOrderType.PLAN_UPGRADE
+                && subscription.getPlanType() != null && subscription.getPlanType().isPaid()
+                && subscription.getStatus() == SubscriptionStatus.ACTIVE
                 && subscription.getCurrentPeriodEnd() != null && subscription.getCurrentPeriodEnd().isAfter(paidAt)) {
             start = subscription.getCurrentPeriodStart() == null ? paidAt : subscription.getCurrentPeriodStart();
         }
         CreditGrantDocument grant = grantRepository.findByGrantKey(CreditSource.PRO.name() + ":" + order.id())
                 .orElseThrow(() -> new AppException(ErrorCode.PAYMENT_FULFILLMENT_CONFLICT));
+        if (order.orderType() == PaymentOrderType.PLAN_UPGRADE) {
+            expireOldSubscriptionGrant(order, paidAt);
+        }
         expireFreeGrants(order.userId(), paidAt);
-        subscription.setPlanType(PlanType.PRO);
+        subscription.setPlanType(order.productSnapshot().planType());
         subscription.setStatus(SubscriptionStatus.ACTIVE);
         subscription.setCurrentPeriodStart(start);
         subscription.setCurrentPeriodEnd(grant.getExpiresAt());
@@ -199,6 +264,31 @@ public class PaymentFulfillmentService {
         subscription.setActive(true);
         subscription.setDeletedAt(null);
         subscriptionRepository.save(subscription);
+    }
+
+    private void expireOldSubscriptionGrant(PaymentOrder order, Instant at) {
+        EntitlementPeriodDocument oldPeriod = entitlementPeriodRepository.findByPeriodId(order.productSnapshot().sourcePeriodId())
+                .orElseThrow(() -> new AppException(ErrorCode.PAYMENT_FULFILLMENT_CONFLICT));
+        if (!order.userId().equals(oldPeriod.getUserId()) || oldPeriod.getStatus() == null
+                || !"ACTIVE".equals(oldPeriod.getStatus())
+                || !(order.userId() + ":" + order.requestKey()).equals(oldPeriod.getReservedUpgradeOrderId())) {
+            throw new AppException(ErrorCode.PAYMENT_FULFILLMENT_CONFLICT);
+        }
+        CreditGrantDocument oldGrant = grantRepository.findByGrantKey(CreditSource.PRO.name() + ":" + oldPeriod.getSourceOrderId())
+                .orElse(null);
+        if (oldGrant == null || oldGrant.getRemainingAmount() <= 0) return;
+        long expired = oldGrant.getRemainingAmount();
+        oldGrant.setRemainingAmount(0);
+        oldGrant.setStatus(CreditGrantStatus.EXPIRED);
+        grantRepository.save(oldGrant);
+        accountRepository.findByUserIdAndActiveTrue(order.userId()).ifPresent(account -> {
+            account.setBalance(Math.max(0, account.getBalance() - expired));
+            accountRepository.save(account);
+            creditTransactionRepository.save(CreditTransactionDocument.builder().accountId(account.getId())
+                    .type(TransactionType.EXPIRATION).amount(expired).source(CreditSource.PRO).expiresAt(at)
+                    .description("Unused subscription credit expired during plan upgrade")
+                    .referenceId("upgrade-expired:" + order.orderCode() + ":" + oldGrant.getGrantKey()).active(true).build());
+        });
     }
 
     private void expireFreeGrants(String userId, Instant at) {
@@ -213,6 +303,12 @@ public class PaymentFulfillmentService {
             freeGrant.setRemainingAmount(0);
             freeGrant.setStatus(CreditGrantStatus.EXPIRED);
             grantRepository.save(freeGrant);
+            if (freeGrant.getPeriodId() != null) {
+                entitlementPeriodRepository.findByPeriodId(freeGrant.getPeriodId()).ifPresent(period -> {
+                    period.setStatus("EXPIRED");
+                    entitlementPeriodRepository.save(period);
+                });
+            }
             expiredAmount += remaining;
             if (account != null) {
                 creditTransactionRepository.save(CreditTransactionDocument.builder()

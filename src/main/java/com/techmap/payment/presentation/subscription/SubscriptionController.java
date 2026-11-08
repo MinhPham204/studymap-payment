@@ -7,6 +7,7 @@ import com.techmap.payment.application.subscription.port.in.CreateSubscriptionUs
 import com.techmap.payment.application.subscription.port.in.GetCurrentSubscriptionUseCase;
 import com.techmap.payment.application.subscription.port.in.GetPlansUseCase;
 import com.techmap.payment.application.subscription.service.GetEffectivePlanLimitsService;
+import com.techmap.payment.application.subscription.service.GetPlanUpgradeQuoteService;
 import com.techmap.payment.application.subscription.service.SubscriptionReminderService;
 import com.techmap.payment.presentation.subscription.dto.ChangePlanRequest;
 import com.techmap.payment.presentation.subscription.dto.CheckoutUrlResponseDto;
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -42,6 +44,7 @@ public class SubscriptionController {
     private final ChangeSubscriptionUseCase changeSubscriptionUseCase;
     private final CancelSubscriptionUseCase cancelSubscriptionUseCase;
     private final GetEffectivePlanLimitsService effectivePlanLimitsService;
+    private final GetPlanUpgradeQuoteService upgradeQuoteService;
     private final SubscriptionReminderService reminderService;
 
     @GetMapping("/plans")
@@ -84,7 +87,16 @@ public class SubscriptionController {
     public ResponseEntity<ApiResponse<EffectivePlanLimitsDto>> getPlanLimits(@AuthenticationPrincipal Jwt jwt) {
         var limits = effectivePlanLimitsService.getForUser(jwt.getSubject());
         return ResponseEntity.ok(ApiResponse.ok(new EffectivePlanLimitsDto(limits.planType(), limits.planCode(),
-                limits.creditsPerPeriod(), limits.storageGb(), limits.maxRoadmaps())));
+                limits.creditsPerPeriod(), Math.toIntExact((limits.uploadBytesPerPeriod() + 1_073_741_823L) / 1_073_741_824L),
+                limits.uploadBytesPerPeriod(), limits.maxRoadmaps(), limits.periodId(),
+                limits.creditUsed(), limits.uploadUsedBytes(), limits.roadmapsCreated(), limits.periodSnapshot(),
+                limits.periodStart(), limits.periodEnd())));
+    }
+
+    @GetMapping("/upgrade-quote")
+    public ResponseEntity<ApiResponse<GetPlanUpgradeQuoteService.Quote>> getUpgradeQuote(
+            @AuthenticationPrincipal Jwt jwt, @RequestParam String planCode) {
+        return ResponseEntity.ok(ApiResponse.ok(upgradeQuoteService.quote(jwt.getSubject(), planCode)));
     }
 
     @GetMapping("/reminder")

@@ -7,6 +7,8 @@ import lombok.NoArgsConstructor;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.index.Indexed;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.index.CompoundIndexes;
 import org.springframework.data.mongodb.core.mapping.Document;
 import org.springframework.data.mongodb.core.mapping.Field;
 
@@ -17,6 +19,10 @@ import java.time.Instant;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@CompoundIndexes({
+        @CompoundIndex(name = "admin_payment_user_status_created_idx", def = "{'user_id': 1, 'status': 1, 'created_at': -1}"),
+        @CompoundIndex(name = "admin_payment_order_code_idx", def = "{'order_code': 1, 'created_at': -1}")
+})
 public class PaymentRecordDocument {
     @Id
     private String id;

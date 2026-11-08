@@ -109,7 +109,8 @@
         ...auditFields
       },
       indexes: [
-        { key: { user_id: 1 }, options: { name: "user_id_1" } }
+        { key: { user_id: 1 }, options: { name: "user_id_1" } },
+        { key: { user_id: 1, status: 1, updated_at: -1 }, options: { name: "admin_subscription_user_status_updated_idx" } }
       ]
     },
     {
@@ -138,8 +139,56 @@
         { key: { order_code: 1 }, options: { name: "order_code_1", unique: true } },
         { key: { user_id: 1 }, options: { name: "user_id_1" } },
         { key: { user_id: 1, request_key: 1 }, options: { name: "user_request_key_unique_idx", unique: true } },
-        { key: { status: 1, created_at: 1 }, options: { name: "order_status_created_idx" } }
+        { key: { status: 1, created_at: 1 }, options: { name: "order_status_created_idx" } },
+        { key: { user_id: 1, status: 1, created_at: -1 }, options: { name: "admin_user_status_created_idx" } }
       ]
+    },
+    {
+      name: "tbl_payment_support_cases",
+      source: "PaymentSupportCaseDocument",
+      description: "Admin support ownership and append-only case activity; no payment or credit mutation.",
+      fields: {
+        _id: "String -- orderCode",
+        order_code: "Long -- unique support case key",
+        assigned_to: "String -- authenticated admin subject",
+        outcome: "String enum SupportCaseOutcome -- support workflow only",
+        events: "Array -- request_id, action, actor, note, outcome, occurred_at",
+        created_at: "Date",
+        updated_at: "Date",
+        version: "Long -- optimistic version"
+      },
+      indexes: [
+        { key: { order_code: 1 }, options: { name: "order_code_1", unique: true } }
+      ]
+    },
+    {
+      name: "payment_catalog_versions",
+      source: "PlanCatalogVersionDocument",
+      description: "Immutable admin-published catalog snapshots; existing orders keep their own product_snapshot.",
+      fields: {
+        _id: "String UUID",
+        sequence: "Long -- monotonically increasing, unique",
+        published_at: "Date",
+        published_by: "String -- admin subject",
+        before_snapshot: "Object -- immutable catalog snapshot immediately before publication",
+        plans: "Array<Plan> -- includes active/visible metadata",
+        credit_packages: "Array<CreditPackage> -- includes active/visible metadata"
+      },
+      indexes: [
+        { key: { sequence: 1 }, options: { name: "catalog_sequence_unique_idx", unique: true } }
+      ]
+    },
+    {
+      name: "payment_catalog_state",
+      source: "PlanCatalogStateDocument",
+      description: "Singleton pointer to the active immutable catalog version; optimistic version protects concurrent publish.",
+      fields: {
+        _id: "String fixed value active",
+        version_id: "String -- active PlanCatalogVersionDocument id",
+        sequence: "Long",
+        version: "Long -- Spring Data @Version"
+      },
+      indexes: []
     },
     {
       name: "tbl_payments",
@@ -161,7 +210,9 @@
       },
       indexes: [
         { key: { order_id: 1 }, options: { name: "order_id_1", unique: true } },
-        { key: { provider_transaction_id: 1 }, options: { name: "provider_transaction_id_1", unique: true } }
+        { key: { provider_transaction_id: 1 }, options: { name: "provider_transaction_id_1", unique: true } },
+        { key: { user_id: 1, status: 1, created_at: -1 }, options: { name: "admin_payment_user_status_created_idx" } },
+        { key: { order_code: 1, created_at: -1 }, options: { name: "admin_payment_order_code_idx" } }
       ]
     },
     {

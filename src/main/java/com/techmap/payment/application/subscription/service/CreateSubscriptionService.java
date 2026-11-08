@@ -18,7 +18,9 @@ public class CreateSubscriptionService implements CreateSubscriptionUseCase {
     private final PlanCatalogPort planCatalogPort;
     @Override
     public CreateSubscriptionResponse createSubscription(String userId, PlanType planType) {
-        Plan plan = planCatalogPort.findByType(planType)
+        Plan plan = planCatalogPort.getAllPlans().stream()
+                .filter(candidate -> candidate.planType() == planType)
+                .findFirst()
                 .orElseThrow(() -> new AppException(ErrorCode.INVALID_PLAN));
 
         subscriptionPort.findActiveByUserId(userId).ifPresent(existing -> {

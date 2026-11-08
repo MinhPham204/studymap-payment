@@ -28,6 +28,14 @@ public class PaymentOrderPersistenceAdapter implements PaymentOrderPersistencePo
     }
 
     @Override
+    public Optional<PaymentOrder> findByUserIdAndStatusAndOrderType(String userId,
+            com.techmap.payment.domain.payment.PaymentOrderStatus status,
+            com.techmap.payment.domain.payment.PaymentOrderType orderType) {
+        return repository.findFirstByUserIdAndStatusAndOrderType(userId, status, orderType)
+                .map(PaymentOrderPersistenceAdapter::toDomain);
+    }
+
+    @Override
     public PaymentOrder save(PaymentOrder order) {
         return toDomain(repository.save(toDocument(order)));
     }

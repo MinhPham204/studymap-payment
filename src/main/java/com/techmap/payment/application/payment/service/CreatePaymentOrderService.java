@@ -12,6 +12,9 @@ import com.techmap.payment.domain.payment.PaymentOrderType;
 import com.techmap.payment.domain.subscription.CreditPackage;
 import com.techmap.payment.domain.subscription.Plan;
 import com.techmap.payment.domain.subscription.PlanType;
+import com.techmap.payment.domain.subscription.PeriodValueSnapshot;
+import com.techmap.payment.infrastructure.subscription.persistence.EntitlementPeriodDocument;
+import com.techmap.payment.infrastructure.subscription.persistence.EntitlementPeriodRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -24,6 +27,7 @@ public class CreatePaymentOrderService {
     private final PaymentOrderPersistencePort orderPersistence;
     private final OrderCodeGeneratorPort orderCodeGenerator;
     private final PlanCatalogPort catalog;
+    private final EntitlementPeriodRepository entitlementPeriods;
 
     public PaymentOrder create(String userId, PaymentOrderType orderType,
                                String productCode, String idempotencyKey) {
@@ -39,7 +43,12 @@ public class CreatePaymentOrderService {
         var previous = orderPersistence.findByUserIdAndRequestKey(userId, normalizedKey);
         if (previous.isPresent()) return returnOrReject(previous.get(), fingerprint);
 
-        PaymentOrderSnapshot snapshot = snapshot(orderType, normalizedProductCode);
+        if (orderType == PaymentOrderType.PLAN_UPGRADE
+                && orderPersistence.findByUserIdAndStatusAndOrderType(userId, PaymentOrderStatus.PENDING,
+                    PaymentOrderType.PLAN_UPGRADE).isPresent()) {
+            throw new AppException(ErrorCode.PAYMENT_ORDER_CONFLICT);
+        }
+        PaymentOrderSnapshot snapshot = snapshot(userId, orderType, normalizedProductCode, normalizedKey);
         PaymentOrder order = new PaymentOrder(null, orderCodeGenerator.nextOrderCode(), userId,
                 orderType, snapshot, PaymentOrderStatus.PENDING, "PAYOS", null, null,
                 null, null, null, null, normalizedKey, fingerprint,
@@ -47,20 +56,63 @@ public class CreatePaymentOrderService {
         try {
             return orderPersistence.save(order);
         } catch (DuplicateKeyException concurrentRetry) {
+            releaseUpgradeReservation(userId, normalizedKey, snapshot);
             return orderPersistence.findByUserIdAndRequestKey(userId, normalizedKey)
                     .map(existing -> returnOrReject(existing, fingerprint))
                     .orElseThrow(() -> concurrentRetry);
+        } catch (RuntimeException saveFailure) {
+            releaseUpgradeReservation(userId, normalizedKey, snapshot);
+            throw saveFailure;
         }
     }
 
-    private PaymentOrderSnapshot snapshot(PaymentOrderType type, String productCode) {
+    private PaymentOrderSnapshot snapshot(String userId, PaymentOrderType type, String productCode, String requestKey) {
         if (type == PaymentOrderType.PRO_PERIOD) {
             Plan plan = catalog.getAllPlans().stream()
-                    .filter(item -> item.code().equals(productCode) && item.planType() == PlanType.PRO)
+                    .filter(item -> item.code().equals(productCode) && item.planType().isPaid())
                     .findFirst().orElseThrow(() -> new AppException(ErrorCode.INVALID_PLAN));
             return new PaymentOrderSnapshot(plan.code(), plan.displayName(), plan.amountVnd(),
                     "VND", plan.planType(), plan.creditsPerPeriod(), plan.periodUnit(),
-                    plan.periodCount(), plan.storageGb());
+                    plan.periodCount(), plan.storageGb(), plan.maxRoadmaps());
+        }
+        if (type == PaymentOrderType.PLAN_UPGRADE) {
+            Plan plan = catalog.getAllPlans().stream()
+                    .filter(item -> item.code().equals(productCode) && item.planType().isPaid())
+                    .findFirst().orElseThrow(() -> new AppException(ErrorCode.INVALID_PLAN));
+            Instant now = Instant.now();
+            EntitlementPeriodDocument current = entitlementPeriods
+                    .findTopByUserIdAndStatusAndPlanTypeInAndPeriodStartLessThanEqualAndPeriodEndGreaterThanOrderByPeriodStartDesc(
+                            userId, "ACTIVE", java.util.Arrays.stream(PlanType.values()).filter(PlanType::isPaid).toList(), now, now)
+                    .orElseThrow(() -> new AppException(ErrorCode.PAYMENT_ORDER_CONFLICT));
+            if (plan.amountVnd() <= current.getPriceVnd()) throw new AppException(ErrorCode.INVALID_PLAN);
+            if (current.getCreditReserved() > 0 || current.getUploadReservedBytes() > 0
+                    || current.getRoadmapsReserved() > 0) {
+                throw new AppException(ErrorCode.PAYMENT_ORDER_CONFLICT);
+            }
+            if (current.getReservedUpgradeOrderId() != null
+                    && (current.getReservedUpgradeExpiresAt() == null
+                    || current.getReservedUpgradeExpiresAt().isAfter(Instant.now()))) {
+                throw new AppException(ErrorCode.PAYMENT_ORDER_CONFLICT);
+            }
+            if (current.getReservedUpgradeExpiresAt() != null
+                    && !current.getReservedUpgradeExpiresAt().isAfter(Instant.now())) {
+                current.setCreditReserved(0);
+                current.setUploadReservedBytes(0);
+                current.setRoadmapsReserved(0);
+                current.setReservedUpgradeOrderId(null);
+                current.setReservedUpgradeExpiresAt(null);
+                current.setReservedUpgradeValueVnd(0);
+            }
+            PeriodValueSnapshot value = toValueSnapshot(current);
+            long carry = value.unusedPaidValueVnd();
+            long payable = Math.max(0L, plan.amountVnd() - Math.min(plan.amountVnd(), carry));
+            current.setReservedUpgradeOrderId(reservationKey(userId, requestKey));
+            current.setReservedUpgradeValueVnd(carry);
+            current.setReservedUpgradeExpiresAt(Instant.now().plusSeconds(30 * 60L));
+            entitlementPeriods.save(current);
+            return new PaymentOrderSnapshot(plan.code(), plan.displayName(), payable, "VND", plan.planType(),
+                    plan.creditsPerPeriod(), plan.periodUnit(), plan.periodCount(), plan.storageGb(), plan.maxRoadmaps(),
+                    plan.amountVnd(), current.getPeriodId(), carry, carry);
         }
         if (type == PaymentOrderType.CREDIT_TOP_UP) {
             CreditPackage creditPackage = catalog.findCreditPackageByCode(productCode)
@@ -70,6 +122,32 @@ public class CreatePaymentOrderService {
         }
         throw new AppException(ErrorCode.INVALID_REQUEST);
     }
+
+    private PeriodValueSnapshot toValueSnapshot(EntitlementPeriodDocument period) {
+        return new PeriodValueSnapshot(period.getPriceVnd(), period.getCashPaidVnd(), period.getCarryInVnd(),
+                period.getCreditQuota(), period.getUploadQuotaBytes(), period.getRoadmapQuota(),
+                period.getCreditWeightPercent(), period.getUploadWeightPercent(), period.getRoadmapWeightPercent(),
+                period.getCreditUsed(), period.getUploadUsedBytes(), period.getRoadmapsCreated(),
+                period.getCreditReserved(), period.getUploadReservedBytes(), period.getRoadmapsReserved());
+    }
+
+    public void releaseUpgradeReservation(PaymentOrder order) {
+        if (order != null) releaseUpgradeReservation(order.userId(), order.requestKey(), order.productSnapshot());
+    }
+
+    private void releaseUpgradeReservation(String userId, String requestKey, PaymentOrderSnapshot snapshot) {
+        if (snapshot == null || snapshot.sourcePeriodId() == null) return;
+        entitlementPeriods.findByPeriodId(snapshot.sourcePeriodId()).ifPresent(period -> {
+            if (reservationKey(userId, requestKey).equals(period.getReservedUpgradeOrderId())) {
+                period.setReservedUpgradeOrderId(null);
+                period.setReservedUpgradeValueVnd(0);
+                period.setReservedUpgradeExpiresAt(null);
+                entitlementPeriods.save(period);
+            }
+        });
+    }
+
+    private String reservationKey(String userId, String requestKey) { return userId + ":" + requestKey; }
 
     private PaymentOrder returnOrReject(PaymentOrder existing, String requestFingerprint) {
         if (!existing.requestFingerprint().equals(requestFingerprint)) {
