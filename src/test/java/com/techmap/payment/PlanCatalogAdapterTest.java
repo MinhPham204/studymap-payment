@@ -23,16 +23,16 @@ class PlanCatalogAdapterTest {
         PlanCatalogProperties properties = new PlanCatalogProperties();
         properties.setFree(plan("FREE", "Free", PlanType.FREE, 0, 50, true, true));
         properties.setPro(plan("PRO_MONTHLY", "Pro", PlanType.PRO, 99000, 500, true, true));
-        properties.setPremium(plan("PREMIUM", "Premium", PlanType.PREMIUM, 0, 0, false, false));
+        properties.setPremium(plan("PREMIUM", "Premium", PlanType.PREMIUM, 199000, 1000, true, true));
         properties.setCreditPackages(List.of(creditPackage("CREDIT_100", 5000, 100, true, true),
                 creditPackage("HIDDEN", 9000, 200, true, false)));
 
         PlanCatalogAdapter catalog = new PlanCatalogAdapter(properties);
 
         assertThat(catalog.getAllPlans()).extracting(plan -> plan.planType())
-                .containsExactly(PlanType.FREE, PlanType.PRO);
+                .containsExactly(PlanType.FREE, PlanType.PRO, PlanType.PREMIUM);
         assertThat(catalog.getAllPlans()).extracting(plan -> plan.amountVnd())
-                .containsExactly(0L, 99000L);
+                .containsExactly(0L, 99000L, 199000L);
         assertThat(catalog.getCreditPackages()).extracting(item -> item.code())
                 .containsExactly("CREDIT_100");
         assertThat(catalog.findByType(PlanType.ENTERPRISE)).isEmpty();
@@ -73,11 +73,13 @@ class PlanCatalogAdapterTest {
                 List.of(new Plan("FREE", "Free", PlanType.FREE, 0, PeriodUnit.MONTH,
                                 1, 50, 1, 5, true, true),
                         new Plan("PRO_MONTHLY", "Pro", PlanType.PRO, 120000, PeriodUnit.MONTH,
-                                1, 700, 30, 80, true, true)),
+                                1, 700, 30, 80, true, true),
+                        new Plan("PREMIUM", "Premium", PlanType.PREMIUM, 200000, PeriodUnit.MONTH,
+                                1, 1500, 100, -1, true, true)),
                 List.of(new CreditPackage("CREDIT_100", "100 credits", 12000, 100, true, true))));
         PlanCatalogAdapter catalog = new PlanCatalogAdapter(properties, versionStore);
 
-        assertThat(catalog.getAllPlans()).extracting(plan -> plan.amountVnd()).containsExactly(0L, 120000L);
+        assertThat(catalog.getAllPlans()).extracting(plan -> plan.amountVnd()).containsExactly(0L, 120000L, 200000L);
         assertThat(catalog.getCreditPackages()).extracting(item -> item.amountVnd()).containsExactly(12000L);
     }
 

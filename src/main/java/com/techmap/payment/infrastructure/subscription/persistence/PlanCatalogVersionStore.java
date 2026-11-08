@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.EnumSet;
 
 @Component
 @RequiredArgsConstructor
@@ -87,11 +88,12 @@ public class PlanCatalogVersionStore {
         for (Plan plan : plans) {
             if (plan == null || plan.code() == null || plan.code().isBlank() || !codes.add(plan.code())
                     || plan.displayName() == null || plan.displayName().isBlank() || plan.planType() == null
-                    || (!plan.planType().isPaid() && plan.planType() != PlanType.FREE)
+                    || !EnumSet.of(PlanType.FREE, PlanType.PRO, PlanType.PREMIUM).contains(plan.planType())
                     || !planTypes.add(plan.planType())
                     || plan.amountVnd() < 0 || plan.periodUnit() == null || plan.periodCount() < 1
                     || plan.creditsPerPeriod() < 0 || plan.storageGb() < 0 || plan.maxRoadmaps() < -1
                     || (plan.planType() == PlanType.FREE && plan.amountVnd() != 0)
+                    || (plan.planType() == PlanType.FREE && (!plan.active() || !plan.visible()))
                     || (plan.planType().isPaid()
                     && (plan.amountVnd() <= 0 || plan.creditsPerPeriod() <= 0))) {
                 throw new CatalogValidationException("Plan catalog entry is invalid");
@@ -105,9 +107,8 @@ public class PlanCatalogVersionStore {
                 throw new CatalogValidationException("Credit package catalog entry is invalid");
             }
         }
-        if (plans.stream().noneMatch(plan -> plan.planType() == PlanType.FREE)
-                || plans.stream().noneMatch(plan -> plan.planType() == PlanType.PRO)) {
-            throw new CatalogValidationException("Catalog must define FREE and PRO plans");
+        if (!planTypes.equals(EnumSet.of(PlanType.FREE, PlanType.PRO, PlanType.PREMIUM))) {
+            throw new CatalogValidationException("Catalog must define exactly FREE, PRO, and PREMIUM plans");
         }
     }
 

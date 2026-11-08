@@ -7,12 +7,14 @@ import com.techmap.payment.application.payment.port.out.PaymentOrderPersistenceP
 import com.techmap.payment.domain.payment.PaymentOrder;
 import com.techmap.payment.domain.payment.PaymentOrderStatus;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class PaymentOrderCheckoutService {
     private final CreatePaymentOrderService createOrderService;
     private final PaymentOrderPersistencePort orderPersistence;
@@ -44,8 +46,13 @@ public class PaymentOrderCheckoutService {
                 throw recoveryFailure;
             }
         }
-        if (link.orderCode() != order.orderCode() || link.amountVnd() != order.productSnapshot().amountVnd()
-                || link.checkoutUrl() == null || link.checkoutUrl().isBlank()) {
+        if (link.orderCode() != order.orderCode() || link.amountVnd() != order.productSnapshot().amountVnd()) {
+            log.error("PayOS payment-link data did not match the order; validation=orderCode_amount");
+            throw new AppException(ErrorCode.PAYMENT_PROVIDER_ERROR);
+        }
+        if (link.checkoutUrl() == null || link.checkoutUrl().isBlank()) {
+            log.error("PayOS payment-link lookup returned no checkout URL; providerPaymentLinkIdPresent={}",
+                    link.providerPaymentId() != null && !link.providerPaymentId().isBlank());
             throw new AppException(ErrorCode.PAYMENT_PROVIDER_ERROR);
         }
         PaymentOrder linked = new PaymentOrder(order.id(), order.orderCode(), order.userId(), order.orderType(),
@@ -99,8 +106,23 @@ public class PaymentOrderCheckoutService {
         try {
             return paymentGateway.getPaymentLink(order.orderCode());
         } catch (RuntimeException providerError) {
+            log.error("PayOS payment-link recovery failed after create error; exceptionType={}, causeTypes={}",
+                    providerError.getClass().getSimpleName(), causeTypes(providerError));
             throw new AppException(ErrorCode.PAYMENT_PROVIDER_ERROR);
         }
+    }
+
+    private String causeTypes(Throwable error) {
+        StringBuilder types = new StringBuilder();
+        Throwable cause = error.getCause();
+        int depth = 0;
+        while (cause != null && cause != error && depth++ < 8) {
+            if (!types.isEmpty()) types.append(" -> ");
+            types.append(cause.getClass().getSimpleName());
+            error = cause;
+            cause = cause.getCause();
+        }
+        return types.isEmpty() ? "[]" : types.toString();
     }
 
     private String payOSDescription(long orderCode) {
