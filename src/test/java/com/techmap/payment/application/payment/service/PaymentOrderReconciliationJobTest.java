@@ -36,7 +36,7 @@ class PaymentOrderReconciliationJobTest {
     @BeforeEach
     void setUp() {
         job = new PaymentOrderReconciliationJob(orderRepository, orderPersistence, paymentGateway, fulfillmentService,
-                createPaymentOrderService);
+                createPaymentOrderService, org.mockito.Mockito.mock(StripeOrderReconciler.class));
         ReflectionTestUtils.setField(job, "minimumAgeSeconds", 30L);
         when(orderRepository.findTop100ByStatusInAndCreatedAtBeforeOrderByCreatedAtAsc(any(), any()))
                 .thenReturn(List.of(order(PaymentOrderStatus.PENDING)));

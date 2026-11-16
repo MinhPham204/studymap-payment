@@ -44,16 +44,23 @@ public class MonthlyFreeCreditService {
         Instant expiresAt = month.plusMonths(1).atDay(1).atStartOfDay(BUSINESS_ZONE).toInstant();
         String periodId = freePeriodId(userId, periodKey);
         var freePlan = planCatalogPort.findByType(PlanType.FREE).orElseThrow();
-        entitlementPeriodRepository.findByPeriodId(periodId).orElseGet(() -> entitlementPeriodRepository.save(
-                EntitlementPeriodDocument.builder().periodId(periodId).userId(userId)
-                        .sourceOrderId("FREE:" + userId + ":" + periodKey).planCode(freePlan.code())
-                        .planType(PlanType.FREE).status("ACTIVE").periodStart(startsAt).periodEnd(expiresAt)
-                        .priceVnd(0).cashPaidVnd(0).carryInVnd(0)
-                        .creditQuota(freePlan.creditsPerPeriod())
-                        .uploadQuotaBytes(Math.multiplyExact((long) freePlan.storageGb(), 1_073_741_824L))
-                        .roadmapQuota(freePlan.maxRoadmaps()).creditWeightPercent(50).uploadWeightPercent(30)
-                        .roadmapWeightPercent(20).creditUsed(0).uploadUsedBytes(0).roadmapsCreated(0)
-                        .creditReserved(0).uploadReservedBytes(0).roadmapsReserved(0).build()));
+        if (entitlementPeriodRepository.findByPeriodId(periodId).isEmpty()) {
+            try {
+                entitlementPeriodRepository.save(
+                        EntitlementPeriodDocument.builder().periodId(periodId).userId(userId)
+                                .sourceOrderId("FREE:" + userId + ":" + periodKey).planCode(freePlan.code())
+                                .planType(PlanType.FREE).status("ACTIVE").periodStart(startsAt).periodEnd(expiresAt)
+                                .priceVnd(0).cashPaidVnd(0).carryInVnd(0)
+                                .creditQuota(freePlan.creditsPerPeriod())
+                                .uploadQuotaBytes(Math.multiplyExact((long) freePlan.storageGb(), 1_073_741_824L))
+                                .roadmapQuota(freePlan.maxRoadmaps()).creditWeightPercent(50).uploadWeightPercent(30)
+                                .roadmapWeightPercent(20).creditUsed(0).uploadUsedBytes(0).roadmapsCreated(0)
+                                .creditReserved(0).uploadReservedBytes(0).roadmapsReserved(0).build());
+            } catch (DuplicateKeyException concurrentCreate) {
+                // Request khac vua tao cung ky FREE (unique period_id): dung ky do, khong tao ban thu hai.
+                entitlementPeriodRepository.findByPeriodId(periodId).orElseThrow(() -> concurrentCreate);
+            }
+        }
         if (grantRepository.findByUserIdAndSourceAndPeriodKey(userId, CreditSource.FREE, periodKey).stream()
                 .findAny().isPresent()) return;
         try {

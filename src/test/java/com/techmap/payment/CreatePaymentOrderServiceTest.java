@@ -40,11 +40,12 @@ class CreatePaymentOrderServiceTest {
     @Mock OrderCodeGeneratorPort orderCodeGenerator;
     @Mock PlanCatalogPort catalog;
     @Mock EntitlementPeriodRepository entitlementPeriods;
+    @Mock com.techmap.payment.application.subscription.service.SubscriptionChannelGuard channelGuard;
     private CreatePaymentOrderService service;
 
     @BeforeEach
     void setUp() {
-        service = new CreatePaymentOrderService(orderPersistence, orderCodeGenerator, catalog, entitlementPeriods);
+        service = new CreatePaymentOrderService(orderPersistence, orderCodeGenerator, catalog, entitlementPeriods, channelGuard);
         lenient().when(catalog.getAllPlans()).thenReturn(List.of(
                 new Plan("PRO_MONTHLY", "Pro", PlanType.PRO, 99000, PeriodUnit.MONTH,
                         1, 500, 20, 50, true, true),

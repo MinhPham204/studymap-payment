@@ -1,5 +1,6 @@
 package com.techmap.payment.infrastructure.subscription.persistence;
 
+import com.techmap.payment.domain.subscription.BillingChannel;
 import com.techmap.payment.domain.subscription.PlanType;
 import com.techmap.payment.domain.subscription.SubscriptionStatus;
 import lombok.AllArgsConstructor;
@@ -37,6 +38,9 @@ public class SubscriptionDocument {
 
     @Field("provider_subscription_id")
     private String providerSubscriptionId;
+
+    @Field("billing_channel")
+    private BillingChannel billingChannel;
 
     @Field("plan_type")
     private PlanType planType;

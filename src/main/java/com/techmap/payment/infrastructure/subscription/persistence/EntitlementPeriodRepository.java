@@ -7,6 +7,8 @@ public interface EntitlementPeriodRepository extends MongoRepository<Entitlement
     Optional<EntitlementPeriodDocument> findByUserIdAndStatus(String userId, String status);
     Optional<EntitlementPeriodDocument> findBySourceOrderId(String sourceOrderId);
     Optional<EntitlementPeriodDocument> findByPeriodId(String periodId);
+    Optional<EntitlementPeriodDocument> findTopBySubscriptionIdOrderByPeriodStartDesc(String subscriptionId);
+    Optional<EntitlementPeriodDocument> findTopBySubscriptionIdAndStatusOrderByPeriodStartDesc(String subscriptionId, String status);
     Optional<EntitlementPeriodDocument> findByUserIdAndStatusAndPlanTypeIn(String userId, String status,
             java.util.List<com.techmap.payment.domain.subscription.PlanType> planTypes);
     Optional<EntitlementPeriodDocument> findTopByUserIdAndStatusAndPeriodStartLessThanEqualAndPeriodEndGreaterThanOrderByPeriodStartDesc(

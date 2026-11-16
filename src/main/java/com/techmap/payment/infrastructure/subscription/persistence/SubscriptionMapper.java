@@ -12,7 +12,7 @@ public final class SubscriptionMapper {
                 doc.getProviderSubscriptionId(), doc.getPlanType(), doc.getStatus(),
                 doc.getCurrentPeriodStart(), doc.getCurrentPeriodEnd(),
                 doc.isCancelAtPeriodEnd(), doc.isActive(),
-                doc.getCreatedAt(), doc.getUpdatedAt(), doc.getDeletedAt());
+                doc.getCreatedAt(), doc.getUpdatedAt(), doc.getDeletedAt(), doc.getBillingChannel());
     }
 
     public static SubscriptionDocument toDocument(Subscription sub) {
@@ -21,6 +21,7 @@ public final class SubscriptionMapper {
                 .userId(sub.getUserId())
                 .providerCustomerId(sub.getProviderCustomerId())
                 .providerSubscriptionId(sub.getProviderSubscriptionId())
+                .billingChannel(sub.getBillingChannel())
                 .planType(sub.getPlanType())
                 .status(sub.getStatus())
                 .currentPeriodStart(sub.getCurrentPeriodStart())

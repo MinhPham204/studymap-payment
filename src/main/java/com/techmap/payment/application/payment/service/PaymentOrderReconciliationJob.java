@@ -26,6 +26,7 @@ public class PaymentOrderReconciliationJob {
     private final PaymentGatewayPort paymentGateway;
     private final PaymentFulfillmentService fulfillmentService;
     private final CreatePaymentOrderService createPaymentOrderService;
+    private final StripeOrderReconciler stripeReconciler;
     @Value("${payment.reconciliation.minimum-age-seconds:30}")
     private long minimumAgeSeconds;
 
@@ -40,10 +41,14 @@ public class PaymentOrderReconciliationJob {
                 List.of(PaymentOrderStatus.PENDING, PaymentOrderStatus.PAID), olderThan);
         for (PaymentOrderDocument document : orders) {
             try {
-                reconcile(document);
+                if ("STRIPE".equals(document.getProvider())) {
+                    stripeReconciler.reconcile(toDomain(document));
+                } else {
+                    reconcile(document);
+                }
             } catch (RuntimeException exception) {
-                log.warn("PayOS reconciliation failed for orderCode={}: {}", document.getOrderCode(),
-                        exception.getClass().getSimpleName());
+                log.warn("Reconciliation failed for provider={} orderCode={}: {}", document.getProvider(),
+                        document.getOrderCode(), exception.getClass().getSimpleName());
             }
         }
     }

@@ -68,6 +68,14 @@ payment:
     checksum-key: ${PAYOS_CHECKSUM_KEY:}
     return-url: ${PAYOS_RETURN_URL:http://localhost:3000/billing/success}
     cancel-url: ${PAYOS_CANCEL_URL:http://localhost:3000/billing/cancel}
+  stripe:
+    enabled: ${STRIPE_ENABLED:false}
+    secret-key: ${STRIPE_SECRET_KEY:}
+    webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
+    success-url: ${STRIPE_SUCCESS_URL:http://localhost:3000/billing/success}
+    cancel-url: ${STRIPE_CANCEL_URL:http://localhost:3000/billing/cancel}
+    portal-return-url: ${STRIPE_PORTAL_RETURN_URL:http://localhost:3000/billing}
+    attach-test-clock: ${STRIPE_ATTACH_TEST_CLOCK:false}
   plans:
     free:
       code: FREE

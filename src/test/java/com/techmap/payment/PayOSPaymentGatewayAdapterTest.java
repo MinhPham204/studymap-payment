@@ -121,5 +121,26 @@ class PayOSPaymentGatewayAdapterTest {
         assertThat(notification.orderCode()).isEqualTo(987L);
         assertThat(notification.success()).isTrue();
         assertThat(notification.paidAt()).isEqualTo(Instant.parse("2026-11-04T11:00:00Z"));
+        assertThat(notification.provider()).isEqualTo("PAYOS");
+        assertThat(notification.hasProviderPeriod()).isFalse();
+    }
+
+    @Test
+    void providerStatusOtherThanSuccessCodeIsNotASuccessfulNotification() {
+        when(payOS.webhooks()).thenReturn(webhooks);
+        when(webhooks.verify(any())).thenReturn(WebhookData.builder().orderCode(987L).amount(99000L)
+                .description("MM987").accountNumber("123456").reference("tx-1")
+                .transactionDateTime("2026-11-04 18:00:00").currency("VND")
+                .paymentLinkId("link-1").code("01").desc("Failed")
+                .counterAccountBankId("").counterAccountBankName("").counterAccountName("")
+                .counterAccountNumber("").virtualAccountName("").virtualAccountNumber("").build());
+
+        PaymentGatewayPort.PaymentNotification notification = adapter.verifyWebhook(
+                new PaymentGatewayPort.PaymentWebhookPayload("00", "success", true,
+                        new PaymentGatewayPort.PaymentWebhookData(987, 99000, "MM987", "123456",
+                                "tx-1", "2026-11-04 18:00:00", "VND", "link-1", "01", "Failed",
+                                "", "", "", "", "", ""), "signature"));
+
+        assertThat(notification.success()).isFalse();
     }
 }

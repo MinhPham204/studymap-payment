@@ -81,4 +81,26 @@ class MonthlyFreeCreditServiceTest {
 
         verifyNoInteractions(grantWriter);
     }
+
+    @Test
+    void concurrentCreateOfTheSameFreePeriodReusesTheWinnerInsteadOfFailing() {
+        Instant now = Instant.parse("2026-11-04T12:00:00Z");
+        when(subscriptionRepository.findByUserIdAndActiveTrue("user-1")).thenReturn(Optional.empty());
+        when(planCatalogPort.findByType(PlanType.FREE)).thenReturn(Optional.of(new Plan("FREE", "Free",
+                PlanType.FREE, 0, PeriodUnit.MONTH, 1, 50, 1, 10, true, true)));
+        var winner = com.techmap.payment.infrastructure.subscription.persistence.EntitlementPeriodDocument.builder()
+                .periodId("p").build();
+        when(entitlementPeriodRepository.findByPeriodId(anyString()))
+                .thenReturn(Optional.empty()).thenReturn(Optional.of(winner));
+        when(entitlementPeriodRepository.save(any())).thenThrow(new org.springframework.dao.DuplicateKeyException("dup"));
+        when(grantRepository.findByUserIdAndSourceAndPeriodKey("user-1", CreditSource.FREE, "2026-11"))
+                .thenReturn(List.of(com.techmap.payment.infrastructure.credit.persistence.CreditGrantDocument.builder()
+                        .status(com.techmap.payment.domain.credit.CreditGrantStatus.ACTIVE).build()));
+
+        new MonthlyFreeCreditService(grantRepository, subscriptionRepository, grantWriter, expiryService,
+                planCatalogPort, entitlementPeriodRepository).ensureCurrentPeriod("user-1", now);
+
+        verify(entitlementPeriodRepository, times(2)).findByPeriodId(anyString());
+        verify(entitlementPeriodRepository, times(1)).save(any());
+    }
 }

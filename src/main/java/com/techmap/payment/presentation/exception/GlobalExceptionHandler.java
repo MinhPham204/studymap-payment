@@ -19,7 +19,8 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleAppException(AppException ex) {
         ErrorCode errorCode = ex.getErrorCode();
         return ResponseEntity.status(errorCode.getStatusCode())
-                .body(ApiResponse.error(errorCode.getCode(), errorCode.getMessage()));
+                .body(ApiResponse.error(errorCode.getCode(),
+                        ex.getMessage() == null ? errorCode.getMessage() : ex.getMessage()));
     }
 
     @ExceptionHandler(PlanCatalogVersionStore.CatalogVersionConflictException.class)

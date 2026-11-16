@@ -10,6 +10,7 @@ import java.util.Optional;
 
 public interface SubscriptionRepository extends MongoRepository<SubscriptionDocument, String> {
     Optional<SubscriptionDocument> findByUserIdAndActiveTrue(String userId);
-    List<SubscriptionDocument> findTop100ByPlanTypeInAndStatusAndActiveTrueAndCurrentPeriodEndLessThanEqualOrderByCurrentPeriodEndAsc(
-            List<PlanType> planTypes, SubscriptionStatus status, Instant now);
+    Optional<SubscriptionDocument> findByProviderSubscriptionIdAndActiveTrue(String providerSubscriptionId);
+    List<SubscriptionDocument> findTop100ByPlanTypeInAndStatusInAndActiveTrueAndCurrentPeriodEndLessThanEqualOrderByCurrentPeriodEndAsc(
+            List<PlanType> planTypes, List<SubscriptionStatus> statuses, Instant now);
 }

@@ -14,13 +14,16 @@ import java.time.Instant;
 @RequiredArgsConstructor
 @ConditionalOnProperty(prefix = "payment.subscription.expiry", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class SubscriptionExpiryService {
+    /** Het ky la ve FREE ke ca khi dang PAST_DUE (gia han the that bai) hoac da bi huy. */
+    static final java.util.List<SubscriptionStatus> EXPIRABLE_STATUSES = java.util.List.of(
+            SubscriptionStatus.ACTIVE, SubscriptionStatus.PAST_DUE, SubscriptionStatus.CANCELLED);
     private final SubscriptionRepository subscriptionRepository;
     private final SubscriptionExpirationWriter expirationWriter;
 
     public void ensureExpiredForUser(String userId, Instant now) {
         subscriptionRepository.findByUserIdAndActiveTrue(userId)
                 .filter(subscription -> subscription.getPlanType() != null && subscription.getPlanType().isPaid()
-                        && subscription.getStatus() == SubscriptionStatus.ACTIVE
+                        && EXPIRABLE_STATUSES.contains(subscription.getStatus())
                         && subscription.getCurrentPeriodEnd() != null
                         && !subscription.getCurrentPeriodEnd().isAfter(now))
                 .ifPresent(subscription -> expirationWriter.expire(subscription.getId(), userId,
@@ -30,9 +33,9 @@ public class SubscriptionExpiryService {
     @Scheduled(fixedDelayString = "${payment.subscription.expiry.interval-ms:60000}")
     public void expireEndedSubscriptions() {
         Instant now = Instant.now();
-        subscriptionRepository.findTop100ByPlanTypeInAndStatusAndActiveTrueAndCurrentPeriodEndLessThanEqualOrderByCurrentPeriodEndAsc(
+        subscriptionRepository.findTop100ByPlanTypeInAndStatusInAndActiveTrueAndCurrentPeriodEndLessThanEqualOrderByCurrentPeriodEndAsc(
                         java.util.Arrays.stream(PlanType.values()).filter(PlanType::isPaid).toList(),
-                        SubscriptionStatus.ACTIVE, now)
+                        EXPIRABLE_STATUSES, now)
                 .forEach(subscription -> expirationWriter.expire(subscription.getId(), subscription.getUserId(),
                         subscription.getCurrentPeriodEnd(), now));
     }

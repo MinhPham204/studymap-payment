@@ -11,5 +11,9 @@ public interface PaymentOrderPersistencePort {
     Optional<PaymentOrder> findByUserIdAndStatusAndOrderType(String userId,
             com.techmap.payment.domain.payment.PaymentOrderStatus status,
             com.techmap.payment.domain.payment.PaymentOrderType orderType);
+    /** Order moi nhat cua user theo (status, loai, provider); dung de chan tao checkout trung. */
+    Optional<PaymentOrder> findLatestByUserIdAndStatusAndOrderTypeAndProvider(String userId,
+            com.techmap.payment.domain.payment.PaymentOrderStatus status,
+            com.techmap.payment.domain.payment.PaymentOrderType orderType, String provider);
     PaymentOrder save(PaymentOrder order);
 }
