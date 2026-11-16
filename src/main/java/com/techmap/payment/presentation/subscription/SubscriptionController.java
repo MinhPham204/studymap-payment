@@ -3,15 +3,20 @@ package com.techmap.payment.presentation.subscription;
 import com.techmap.payment.application.common.ApiResponse;
 import com.techmap.payment.application.subscription.port.in.CancelSubscriptionUseCase;
 import com.techmap.payment.application.subscription.port.in.ChangeSubscriptionUseCase;
+import com.techmap.payment.application.subscription.port.in.BillingPortalUseCase;
 import com.techmap.payment.application.subscription.port.in.CreateSubscriptionUseCase;
+import com.techmap.payment.application.subscription.port.in.ResumeSubscriptionUseCase;
+import com.techmap.payment.application.subscription.port.out.SubscriptionBillingPort;
 import com.techmap.payment.application.subscription.port.in.GetCurrentSubscriptionUseCase;
 import com.techmap.payment.application.subscription.port.in.GetPlansUseCase;
 import com.techmap.payment.application.subscription.service.GetEffectivePlanLimitsService;
 import com.techmap.payment.application.subscription.service.GetPlanUpgradeQuoteService;
 import com.techmap.payment.application.subscription.service.SubscriptionReminderService;
 import com.techmap.payment.presentation.subscription.dto.ChangePlanRequest;
+import com.techmap.payment.presentation.subscription.dto.ChangePlanResponseDto;
 import com.techmap.payment.presentation.subscription.dto.CheckoutUrlResponseDto;
 import com.techmap.payment.presentation.subscription.dto.PlanResponseDto;
+import com.techmap.payment.presentation.subscription.dto.PortalUrlResponseDto;
 import com.techmap.payment.presentation.subscription.dto.SubscribeRequest;
 import com.techmap.payment.presentation.subscription.dto.SubscriptionResponseDto;
 import com.techmap.payment.presentation.subscription.dto.SubscriptionWebMapper;
@@ -27,6 +32,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -46,11 +52,14 @@ public class SubscriptionController {
     private final GetEffectivePlanLimitsService effectivePlanLimitsService;
     private final GetPlanUpgradeQuoteService upgradeQuoteService;
     private final SubscriptionReminderService reminderService;
+    private final SubscriptionBillingPort subscriptionBilling;
+    private final ResumeSubscriptionUseCase resumeSubscriptionUseCase;
+    private final BillingPortalUseCase billingPortalUseCase;
 
     @GetMapping("/plans")
     public ResponseEntity<ApiResponse<List<PlanResponseDto>>> getPlans() {
         List<PlanResponseDto> plans = getPlansUseCase.getPlans().stream()
-                .map(SubscriptionWebMapper::toDto).toList();
+                .map(plan -> SubscriptionWebMapper.toDto(plan, subscriptionBilling.isAvailable())).toList();
         return ResponseEntity.ok(ApiResponse.ok(plans));
     }
 
@@ -64,23 +73,39 @@ public class SubscriptionController {
     @PostMapping("/subscribe")
     public ResponseEntity<ApiResponse<CheckoutUrlResponseDto>> subscribe(
             @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
             @Valid @RequestBody SubscribeRequest request) {
-        var response = createSubscriptionUseCase.createSubscription(jwt.getSubject(), request.planType());
-        return ResponseEntity.ok(ApiResponse.ok(new CheckoutUrlResponseDto(response.checkoutUrl())));
+        var response = createSubscriptionUseCase.createSubscription(jwt.getSubject(), request.planType(),
+                request.paymentChannel(), idempotencyKey);
+        return ResponseEntity.ok(ApiResponse.ok(new CheckoutUrlResponseDto(response.checkoutUrl(), response.orderId())));
     }
 
     @PutMapping("/change")
-    public ResponseEntity<ApiResponse<Void>> changePlan(
+    public ResponseEntity<ApiResponse<ChangePlanResponseDto>> changePlan(
             @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
             @Valid @RequestBody ChangePlanRequest request) {
-        changeSubscriptionUseCase.changeSubscription(jwt.getSubject(), request.planType());
-        return ResponseEntity.ok(ApiResponse.ok(null));
+        var response = changeSubscriptionUseCase.changeSubscription(jwt.getSubject(), request.planType(),
+                idempotencyKey);
+        return ResponseEntity.ok(ApiResponse.ok(new ChangePlanResponseDto(response.orderId(), response.status())));
     }
 
     @PostMapping("/cancel")
     public ResponseEntity<ApiResponse<Void>> cancel(@AuthenticationPrincipal Jwt jwt) {
         cancelSubscriptionUseCase.cancelSubscription(jwt.getSubject());
         return ResponseEntity.ok(ApiResponse.ok(null));
+    }
+
+    @PostMapping("/resume")
+    public ResponseEntity<ApiResponse<Void>> resume(@AuthenticationPrincipal Jwt jwt) {
+        resumeSubscriptionUseCase.resumeSubscription(jwt.getSubject());
+        return ResponseEntity.ok(ApiResponse.ok(null));
+    }
+
+    @PostMapping("/billing-portal")
+    public ResponseEntity<ApiResponse<PortalUrlResponseDto>> billingPortal(@AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(ApiResponse.ok(new PortalUrlResponseDto(
+                billingPortalUseCase.createPortalUrl(jwt.getSubject()))));
     }
 
     @GetMapping("/current/plan-limits")

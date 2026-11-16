@@ -1,6 +1,6 @@
 # Payment Service
 
-Payment Service quản lý credit, quyền lợi gói FREE/PRO, đơn hàng và thanh toán qua PayOS. Service dùng Java 21, Spring Boot 3.5, MongoDB replica set và RabbitMQ; port `8087`, context path `/payment`.
+Payment Service quản lý credit, quyền lợi gói FREE/PRO/PREMIUM, đơn hàng và thanh toán qua PayOS (mua một lần) hoặc thẻ qua Stripe sandbox (gói tự gia hạn, xem [Thanh toán thẻ](#thanh-toán-thẻ-stripe-sandbox)). Service dùng Java 21, Spring Boot 3.5, MongoDB replica set và RabbitMQ; port `8087`, context path `/payment`.
 
 ## Luồng thanh toán
 
@@ -32,11 +32,14 @@ Base URL trực tiếp `http://localhost:8087/payment`; qua Gateway `http://loca
 | GET | `/api/v1/subscriptions/plans` | Public | Catalog FREE/PRO công khai, VND |
 | GET | `/api/v1/credits/packages` | Public | Credit package đang active/visible |
 | POST | `/webhooks/payos` | Public route, PayOS signature | Webhook thanh toán; không nhận JWT |
+| POST | `/webhooks/stripe` | Public route, `Stripe-Signature` | Webhook kênh thẻ; 503 khi kênh tắt, 400 khi chữ ký sai |
 | GET | `/api/v1/subscriptions/current` | JWT | Gói và kỳ hiện tại |
 | GET | `/api/v1/subscriptions/current/plan-limits` | JWT | Effective entitlement cho user hiện tại |
-| POST | `/api/v1/subscriptions/subscribe` | JWT | Tạo order PRO và trả checkout URL |
-| PUT | `/api/v1/subscriptions/change` | JWT | Tạo order cho thay đổi gói được hỗ trợ |
-| POST | `/api/v1/subscriptions/cancel` | JWT | Từ chối gia hạn ở kỳ tiếp theo |
+| POST | `/api/v1/subscriptions/subscribe` | JWT, header `Idempotency-Key` | Đăng ký gói bằng thẻ (Stripe): tạo order và trả URL trang thanh toán; PayOS dùng `/payment-orders` |
+| PUT | `/api/v1/subscriptions/change` | JWT, header `Idempotency-Key` | Nâng cấp gói cho subscription thẻ; trả `orderId` và trạng thái, quyền lợi đổi sau webhook |
+| POST | `/api/v1/subscriptions/cancel` | JWT | Hủy gia hạn vào cuối kỳ (subscription thẻ), giữ quyền lợi tới hết kỳ |
+| POST | `/api/v1/subscriptions/resume` | JWT | Bật lại gia hạn trước khi kỳ kết thúc |
+| POST | `/api/v1/subscriptions/billing-portal` | JWT | URL trang quản lý thẻ và hóa đơn của chính user |
 | GET | `/api/v1/subscriptions/reminder` | JWT | Trạng thái panel nhắc gia hạn |
 | POST | `/api/v1/subscriptions/reminder/snooze` | JWT | Hoãn nhắc theo state server |
 | POST | `/api/v1/subscriptions/reminder/decline` | JWT | Từ chối gia hạn kỳ tiếp theo |
@@ -74,6 +77,73 @@ Các cấu hình trọng yếu:
 
 Catalog và danh sách package được cấu hình backend-side; không có endpoint admin để sửa catalog trong change này. Hãy xác minh `PAYMENT_PRO_ACTIVE`, amount, package và callback URL trước khi bật go-live. Không chạy script tạo index trên database đang dùng thật nếu chưa xác nhận target; `database.js` mặc định chỉ mô tả, `INITIALIZE_DATABASE = false`.
 
+## Thanh toán thẻ (Stripe sandbox)
+
+Gói trả phí có thể đăng ký bằng thẻ và tự gia hạn mỗi kỳ qua Stripe. Kênh này **chỉ chạy với key sandbox** (`sk_test_`/`rk_test_`): service từ chối key live, thiếu key hoặc thiếu webhook secret và tự tắt kênh (log chỉ ghi lý do, không in giá trị). Mặc định **tắt**; khi tắt, mọi luồng PayOS không đổi. Mua Credit vẫn chỉ qua PayOS. Mỗi tài khoản chỉ có một kênh quản lý gói tại một thời điểm: đang có kỳ PayOS thì chưa mở được subscription thẻ, và ngược lại.
+
+### Biến môi trường
+
+| Biến | Mặc định | Ý nghĩa |
+| --- | --- | --- |
+| `STRIPE_ENABLED` | `false` | Bật kênh thẻ |
+| `STRIPE_SECRET_KEY` | trống | Secret key sandbox `sk_test_...` |
+| `STRIPE_WEBHOOK_SECRET` | trống | `whsec_...` do `stripe listen` in ra hoặc của endpoint trong Dashboard sandbox |
+| `STRIPE_SUCCESS_URL` / `STRIPE_CANCEL_URL` | `http://localhost:5173/billing/success` / `/billing/cancel` | Trang frontend sau khi đóng trang thanh toán; backend thêm `orderCode`, `orderId`, `provider=stripe` |
+| `STRIPE_PORTAL_RETURN_URL` | `http://localhost:5173/billing` | Nơi quay về từ trang quản lý thẻ |
+| `STRIPE_ATTACH_TEST_CLOCK` | `false` | Gắn Test Clock cho customer **mới** để demo gia hạn |
+
+Mẫu tên biến: [.env.example](.env.example). Lưu ý: file `payment-service/.env` hiện **đang bị Git theo dõi** (dù có trong `.gitignore`), nên **không ghi key vào đó**. Khi chạy Docker, đặt giá trị trong `.env.local-runtime` ở repo tổng (đã bị Git ignore) và dùng `docker-compose.stripe.yml` để chuyển vào container; khi chạy `./mvnw.cmd spring-boot:run`, đặt biến trong shell.
+
+### Thiết lập một lần
+
+1. Cài Stripe CLI (Scoop: `scoop bucket add stripe https://github.com/stripe/scoop-stripe-cli.git` rồi `scoop install stripe`; hoặc tải zip ở trang releases của Stripe CLI) và chạy `stripe login`. Khi Stripe hỏi tài khoản, chọn **sandbox** (ví dụ "environnement de test ...") — không chọn Live account.
+2. Dashboard sandbox → Developers → API keys → chép Secret key `sk_test_...`. Thanh trên cùng của Dashboard phải ghi môi trường test.
+3. Mở một terminal riêng và để chạy, chuyển webhook về Gateway:
+   ```powershell
+   stripe listen --events checkout.session.completed,invoice.paid,invoice.payment_failed,customer.subscription.updated,customer.subscription.deleted,customer.subscription.pending_update_expired --forward-to localhost:8090/payment/webhooks/stripe
+   ```
+   Bản Stripe CLI hiện tại **bắt buộc** có `--events` (hoặc `--all-snapshot`); thiếu thì lệnh báo lỗi "must specify events to forward" và thoát. Lệnh in ra `whsec_...` (lấy lại bất cứ lúc nào bằng `stripe listen --print-secret`). Nếu thay vào đó đăng ký endpoint trong Dashboard, chọn đúng sáu event ở trên.
+4. Thêm vào `.env.local-runtime`: `STRIPE_ENABLED=true`, `STRIPE_SECRET_KEY=...`, `STRIPE_WEBHOOK_SECRET=...` (và `STRIPE_ATTACH_TEST_CLOCK=true` nếu cần demo gia hạn).
+5. Build lại và khởi động lại **api-gateway** (đã thêm `/payment/webhooks/stripe` vào danh sách route công khai; thiếu bước này Gateway trả 401 cho webhook Stripe) và payment-service với override:
+   ```powershell
+   docker compose --env-file .env.local-runtime -f docker-compose.yml -f docker-compose.local.yml -f docker-compose.stripe.yml up -d --no-deps --build api-gateway payment-service
+   ```
+   Nếu stack local của bạn đang chạy với `docker-compose.internal-key.yml` (khóa nội bộ `INTERNAL_API_KEY` cho Gateway và payment-service), thêm `-f docker-compose.internal-key.yml` vào lệnh trên, nếu không container mới sẽ mất khóa này và Gateway từ chối request đã đăng nhập.
+6. Kiểm tra: log khởi động có dòng `Stripe card channel is enabled (sandbox key)` và `GET /payment/api/v1/subscriptions/plans` trả `paymentChannels` có `STRIPE` cho gói PRO/PREMIUM. Nếu kênh không bật, log nêu lý do (`MISSING_CONFIG` hoặc key live bị từ chối) và `paymentChannels` chỉ có `PAYOS`.
+
+Các gói có giá trong catalog phải đang `active` (xem `PAYMENT_PRO_ACTIVE` và catalog admin). Giá VND là zero-decimal trong Stripe nên `unit_amount` bằng đúng số đồng.
+
+### Hết lần thử lại thì hủy subscription
+
+Để tài khoản về FREE đúng cách khi thẻ liên tục bị từ chối, trong Dashboard sandbox vào Settings → Billing → Subscriptions and emails → mục quản lý thanh toán thất bại của subscription (Manage failed payments) và chọn khi hết lần thử lại là **Cancel the subscription**. Tên menu có thể đổi theo phiên bản Dashboard. Khi Stripe hủy subscription, service nhận `customer.subscription.deleted`; đến hết `currentPeriodEnd` job hết hạn đưa tài khoản về FREE.
+
+### Thẻ test
+
+Hạn dùng: ngày bất kỳ trong tương lai; CVC: 3 số bất kỳ.
+
+| Số thẻ | Kết quả |
+| --- | --- |
+| `4242 4242 4242 4242` | Thanh toán thành công |
+| `4000 0000 0000 0002` | Bị từ chối |
+| `4000 0000 0000 9995` | Không đủ tiền |
+| `4000 0000 0000 0341` | Gắn thẻ được nhưng **thu tiền thất bại** — dùng cho gia hạn thất bại và nâng cấp thất bại |
+| `4000 0025 0000 3155` | Cần xác thực 3D Secure. Nâng cấp bằng thẻ chưa hỗ trợ xác thực, nên coi như thất bại |
+
+### Kịch bản demo
+
+1. **Đăng ký:** Billing → "Pay by card" → thẻ `4242...` → quay về trang kết quả. Quyền lợi chỉ có sau webhook `invoice.paid`; trang kết quả đọc trạng thái từ backend.
+2. **Gia hạn bằng Test Clock:** đặt `STRIPE_ATTACH_TEST_CLOCK=true` **trước khi** một user mới đăng ký lần đầu (clock chỉ gắn lúc tạo customer; user đã có customer thì không gắn được). Sau khi đăng ký, vào Dashboard sandbox → Billing → Test clocks → chọn clock `memap-<userId>` → Advance time tới sau ngày kết thúc kỳ. Stripe tạo hóa đơn gia hạn, webhook `invoice.paid` mở kỳ mới. Bằng CLI: `stripe test_helpers test_clocks advance <clock_id> --frozen-time <unix_time>`.
+3. **Gia hạn thất bại:** trước khi tua, Billing → "Manage card" → thêm thẻ `4000 0000 0000 0341` làm mặc định. Tua qua ngày gia hạn: subscription chuyển `PAST_DUE`, Billing hiện banner "Update card". Tua tiếp qua các lần thử lại; hết lần thử thì Stripe hủy subscription và sau `currentPeriodEnd` tài khoản về FREE. Nếu hóa đơn được thu ở một lần thử lại (hoặc thanh toán qua trang quản lý thẻ) thì kỳ mới được cấp đúng một lần.
+4. **Hủy và bật lại:** Billing → "Cancel renewal" (xác nhận) → gói vẫn dùng tới hết kỳ; "Resume renewal" để bật lại trước khi kỳ kết thúc.
+5. **Nâng cấp:** với subscription thẻ đang `ACTIVE` và chưa đặt hủy, Billing → "Review upgrade deductions" → "Pay with saved card". Stripe chỉ thu số tiền còn lại sau khấu trừ; thẻ `4000 0000 0000 0341` làm nâng cấp thất bại, gói và kỳ cũ được giữ nguyên.
+6. **Tắt kênh:** `STRIPE_ENABLED=false` rồi khởi động lại: Billing chỉ còn PayOS, `/webhooks/stripe` trả 503.
+
+### Giới hạn
+
+**Giá gói phải đủ lớn để Stripe thu tiền.** Hóa đơn dưới mức thu tối thiểu của Stripe không bị thu (`amount_paid=0`, Stripe ghi khoản đó vào số dư khách) nên không khớp số tiền của order, và hệ thống đưa order sang `REVIEW_REQUIRED` thay vì cấp quyền lợi. Hiện tượng này gặp khi E2E với giá PRO cấu hình 2.000đ (`PAYMENT_PRO_AMOUNT_VND`); E2E dùng 99.000đ. Hãy kiểm tra giá catalog trước khi bật kênh thẻ. Backend chưa chặn đăng ký khi giá thấp hơn mức tối thiểu vì chưa có ngưỡng được chủ dự án xác nhận.
+
+Chỉ sandbox (không thu tiền thật, không hoàn tiền tự động, không thuế/VAT, không đổi gói giữa hai kênh). Kỳ của subscription thẻ lấy theo kỳ hóa đơn của Stripe (UTC). Đang `PAST_DUE` hoặc đã đặt hủy thì không nâng cấp được cho đến khi sửa thẻ hoặc bật lại gia hạn.
+
 ## Chạy và kiểm tra
 
 Từ thư mục service, cần Java 21 và MongoDB replica set, Redis, RabbitMQ, Keycloak:
@@ -99,4 +169,4 @@ Events được ghi vào transactional outbox cùng cập nhật payment/entitle
 - Pay-out không thuộc luồng này.
 - Không có Stripe compatibility hoặc di chuyển dữ liệu Stripe production; môi trường dev hiện không có payment cũ cần migrate.
 - Không có Enterprise và admin catalog UI/API.
-- Không có gia hạn/thu tiền tự động; khi kỳ kết thúc người dùng được nhắc mua kỳ mới.
+- PayOS không có gia hạn/thu tiền tự động; khi kỳ kết thúc người dùng được nhắc mua kỳ mới. Gói trả bằng thẻ (Stripe sandbox) tự gia hạn, xem mục Thanh toán thẻ.

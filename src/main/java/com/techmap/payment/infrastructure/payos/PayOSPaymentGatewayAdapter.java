@@ -95,7 +95,7 @@ public class PayOSPaymentGatewayAdapter implements PaymentGatewayPort {
         Instant paidAt = parseTransactionTime(payload.data().transactionDateTime());
         return new PaymentNotification(verified.getOrderCode(), verified.getAmount(),
                 verified.getCurrency(), verified.getReference(), verified.getPaymentLinkId(),
-                verified.getCode(), paidAt, payload.success());
+                verified.getCode(), paidAt, payload.success() && "00".equals(verified.getCode()));
     }
 
     private Instant parseTransactionTime(String value) {

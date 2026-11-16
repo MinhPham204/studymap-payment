@@ -100,7 +100,8 @@
         user_id: "String -- ID nguoi dung",
         provider_customer_id: "String -- customer ID cua payment provider neu co",
         provider_subscription_id: "String -- subscription ID cua provider neu co",
-        plan_type: "String enum: FREE | PRO | ENTERPRISE",
+        billing_channel: "String enum: PAYOS | STRIPE | null (du lieu cu co ky tra phi duoc hieu la PAYOS)",
+        plan_type: "String enum: FREE | PRO | PREMIUM | ENTERPRISE",
         status: "String enum: ACTIVE | CANCELLED | PAST_DUE | INCOMPLETE",
         current_period_start: "Date",
         current_period_end: "Date",
@@ -110,7 +111,8 @@
       },
       indexes: [
         { key: { user_id: 1 }, options: { name: "user_id_1" } },
-        { key: { user_id: 1, status: 1, updated_at: -1 }, options: { name: "admin_subscription_user_status_updated_idx" } }
+        { key: { user_id: 1, status: 1, updated_at: -1 }, options: { name: "admin_subscription_user_status_updated_idx" } },
+        { key: { provider_subscription_id: 1 }, options: { name: "provider_subscription_id_1", sparse: true } }
       ]
     },
     {
@@ -326,6 +328,53 @@
       indexes: [
         { key: { user_id: 1, expired_period_end: 1 }, options: { name: "user_expired_period_unique_idx", unique: true } },
         { key: { event_id: 1 }, options: { name: "event_id_1" } }
+      ]
+    },
+    {
+      name: "tbl_stripe_webhook_events",
+      source: "StripeWebhookEventDocument",
+      description: "Nhat ky event webhook Stripe da nhan, dung de xu ly idempotent.",
+      fields: {
+        _id: "String trong Java -- @Id",
+        event_id: "String -- Stripe event id, unique",
+        event_type: "String",
+        object_id: "String | null -- invoice/subscription/session id",
+        status: "String enum: PROCESSING | PROCESSED | FAILED | UNMATCHED",
+        failure_reason: "String | null",
+        processed_at: "Date | null",
+        ...auditFields
+      },
+      indexes: [
+        { key: { event_id: 1 }, options: { name: "uq_stripe_webhook_event_id", unique: true } }
+      ]
+    },
+    {
+      name: "tbl_stripe_catalog_refs",
+      source: "StripeCatalogRefDocument",
+      description: "Anh xa khoa catalog -> Stripe Product/Price id (tao idempotent, cache).",
+      fields: {
+        _id: "String trong Java -- @Id",
+        ref_key: "String, unique -- PRODUCT:<planCode> hoac PRICE:<planCode>:<amountVnd>:<interval>:<count>",
+        provider_id: "String -- Stripe Product/Price id",
+        created_at: "Date"
+      },
+      indexes: [
+        { key: { ref_key: 1 }, options: { name: "uq_stripe_catalog_ref_key", unique: true } }
+      ]
+    },
+    {
+      name: "tbl_stripe_customer_refs",
+      source: "StripeCustomerRefDocument",
+      description: "Anh xa userId -> Stripe customer (mot customer cho moi user).",
+      fields: {
+        _id: "String trong Java -- @Id",
+        user_id: "String, unique",
+        customer_id: "String -- Stripe customer id",
+        test_clock_id: "String | null -- chi dung demo voi Test Clock",
+        created_at: "Date"
+      },
+      indexes: [
+        { key: { user_id: 1 }, options: { name: "uq_stripe_customer_user_id", unique: true } }
       ]
     }
   ];

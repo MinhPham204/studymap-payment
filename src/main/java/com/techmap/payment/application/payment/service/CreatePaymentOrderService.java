@@ -5,6 +5,7 @@ import com.techmap.payment.application.common.ErrorCode;
 import com.techmap.payment.application.payment.port.out.OrderCodeGeneratorPort;
 import com.techmap.payment.application.payment.port.out.PaymentOrderPersistencePort;
 import com.techmap.payment.application.subscription.port.out.PlanCatalogPort;
+import com.techmap.payment.application.subscription.service.SubscriptionChannelGuard;
 import com.techmap.payment.domain.payment.PaymentOrder;
 import com.techmap.payment.domain.payment.PaymentOrderSnapshot;
 import com.techmap.payment.domain.payment.PaymentOrderStatus;
@@ -28,9 +29,18 @@ public class CreatePaymentOrderService {
     private final OrderCodeGeneratorPort orderCodeGenerator;
     private final PlanCatalogPort catalog;
     private final EntitlementPeriodRepository entitlementPeriods;
+    private final SubscriptionChannelGuard channelGuard;
 
     public PaymentOrder create(String userId, PaymentOrderType orderType,
                                String productCode, String idempotencyKey) {
+        return create(userId, orderType, productCode, idempotencyKey, PROVIDER_PAYOS);
+    }
+
+    public static final String PROVIDER_PAYOS = "PAYOS";
+    public static final String PROVIDER_STRIPE = "STRIPE";
+
+    public PaymentOrder create(String userId, PaymentOrderType orderType,
+                               String productCode, String idempotencyKey, String provider) {
         if (userId == null || userId.isBlank() || orderType == null || productCode == null
                 || productCode.isBlank() || idempotencyKey == null || idempotencyKey.isBlank()
                 || idempotencyKey.length() > 128) {
@@ -38,11 +48,17 @@ public class CreatePaymentOrderService {
         }
         String normalizedKey = idempotencyKey.trim();
         String normalizedProductCode = productCode.trim();
-        String fingerprint = orderType.name() + ":" + normalizedProductCode;
+        // Giu nguyen dau van tay cu cho PayOS; kenh khac them hau to de cung request key khong dung chung giua kenh.
+        String fingerprint = orderType.name() + ":" + normalizedProductCode
+                + (PROVIDER_PAYOS.equals(provider) ? "" : ":" + provider);
 
         var previous = orderPersistence.findByUserIdAndRequestKey(userId, normalizedKey);
         if (previous.isPresent()) return returnOrReject(previous.get(), fingerprint);
 
+        if (PROVIDER_PAYOS.equals(provider)
+                && (orderType == PaymentOrderType.PRO_PERIOD || orderType == PaymentOrderType.PLAN_UPGRADE)) {
+            channelGuard.assertPayosPlanPurchaseAllowed(userId, Instant.now());
+        }
         if (orderType == PaymentOrderType.PLAN_UPGRADE
                 && orderPersistence.findByUserIdAndStatusAndOrderType(userId, PaymentOrderStatus.PENDING,
                     PaymentOrderType.PLAN_UPGRADE).isPresent()) {
@@ -50,7 +66,7 @@ public class CreatePaymentOrderService {
         }
         PaymentOrderSnapshot snapshot = snapshot(userId, orderType, normalizedProductCode, normalizedKey);
         PaymentOrder order = new PaymentOrder(null, orderCodeGenerator.nextOrderCode(), userId,
-                orderType, snapshot, PaymentOrderStatus.PENDING, "PAYOS", null, null,
+                orderType, snapshot, PaymentOrderStatus.PENDING, provider, null, null,
                 null, null, null, null, normalizedKey, fingerprint,
                 Instant.now(), Instant.now(), null);
         try {

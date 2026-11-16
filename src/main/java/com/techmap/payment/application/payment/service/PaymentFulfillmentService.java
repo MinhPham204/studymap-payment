@@ -11,6 +11,7 @@ import com.techmap.payment.domain.credit.TransactionType;
 import com.techmap.payment.domain.payment.PaymentOrder;
 import com.techmap.payment.domain.payment.PaymentOrderStatus;
 import com.techmap.payment.domain.payment.PaymentOrderType;
+import com.techmap.payment.domain.subscription.BillingChannel;
 import com.techmap.payment.domain.subscription.PlanType;
 import com.techmap.payment.domain.subscription.SubscriptionStatus;
 import com.techmap.payment.infrastructure.credit.persistence.CreditAccountDocument;
@@ -59,14 +60,16 @@ public class PaymentFulfillmentService {
         PaymentOrder order = orderPersistence.findByOrderCode(notification.orderCode())
                 .orElseThrow(() -> new AppException(ErrorCode.PAYMENT_ORDER_NOT_FOUND));
 
-        if (!notification.success() || !"00".equals(notification.status())
+        String provider = notification.provider() == null ? PaymentGatewayPort.PaymentNotification.PROVIDER_PAYOS
+                : notification.provider().toUpperCase();
+        if (!notification.success()
                 || notification.amountVnd() != order.productSnapshot().amountVnd()
                 || !"VND".equalsIgnoreCase(notification.currency())) {
-            saveReviewRequired(order, "PAYOS_FULFILLMENT_VALIDATION_MISMATCH");
+            saveReviewRequired(order, provider + "_FULFILLMENT_VALIDATION_MISMATCH");
             return "REVIEW_REQUIRED";
         }
         if (notification.providerTransactionId() == null || notification.providerTransactionId().isBlank()) {
-            saveReviewRequired(order, "PAYOS_TRANSACTION_REFERENCE_MISSING");
+            saveReviewRequired(order, provider + "_TRANSACTION_REFERENCE_MISSING");
             return "REVIEW_REQUIRED";
         }
         if (order.status() == PaymentOrderStatus.FULFILLED) {
@@ -108,7 +111,7 @@ public class PaymentFulfillmentService {
                 .providerTransactionId(notification.providerTransactionId())
                 .orderCode(order.orderCode())
                 .userId(order.userId())
-                .provider("PAYOS")
+                .provider(provider)
                 .amountVnd(notification.amountVnd())
                 .currency("VND")
                 .status("PAID")
@@ -117,7 +120,7 @@ public class PaymentFulfillmentService {
                 .build());
 
         CreditSource source = order.orderType() == PaymentOrderType.CREDIT_TOP_UP ? CreditSource.PURCHASE : CreditSource.PRO;
-        CreditGrantDocument grant = grantRepository.save(createGrant(order, source, paidAt));
+        CreditGrantDocument grant = grantRepository.save(createGrant(order, source, paidAt, notification));
         boolean grantAvailable = !grant.getStartsAt().isAfter(paidAt)
                 && (grant.getExpiresAt() == null || grant.getExpiresAt().isAfter(paidAt));
         CreditAccountDocument account = accountRepository.findByUserIdAndActiveTrue(order.userId())
@@ -139,7 +142,7 @@ public class PaymentFulfillmentService {
                 .build());
 
         if (order.orderType() == PaymentOrderType.PRO_PERIOD || order.orderType() == PaymentOrderType.PLAN_UPGRADE) {
-            activatePro(order, paidAt);
+            activatePro(order, paidAt, notification, provider);
             CreditGrantDocument periodGrant = grantRepository.findByGrantKey(CreditSource.PRO.name() + ":" + order.id())
                     .orElseThrow(() -> new AppException(ErrorCode.PAYMENT_FULFILLMENT_CONFLICT));
             EntitlementPeriodDocument newPeriod = entitlementPeriodRepository.findBySourceOrderId(order.id()).orElseGet(() ->
@@ -203,10 +206,15 @@ public class PaymentFulfillmentService {
                 && !paidAt.isAfter(oldPeriod.getReservedUpgradeExpiresAt());
     }
 
-    private CreditGrantDocument createGrant(PaymentOrder order, CreditSource source, Instant paidAt) {
+    private CreditGrantDocument createGrant(PaymentOrder order, CreditSource source, Instant paidAt,
+                                            PaymentGatewayPort.PaymentNotification notification) {
         Instant startsAt = paidAt;
         Instant expiresAt = null;
-        if (source == CreditSource.PRO) {
+        if (source == CreditSource.PRO && notification.hasProviderPeriod()) {
+            // Thanh toan dinh ky: ky do provider (hoa don) quyet dinh, khong tinh lai bang addPlanPeriod.
+            startsAt = notification.periodStart();
+            expiresAt = notification.periodEnd();
+        } else if (source == CreditSource.PRO) {
             SubscriptionDocument current = subscriptionRepository.findByUserIdAndActiveTrue(order.userId()).orElse(null);
             if (order.orderType() != PaymentOrderType.PLAN_UPGRADE
                     && current != null && current.getPlanType() != null && current.getPlanType().isPaid()
@@ -228,7 +236,8 @@ public class PaymentFulfillmentService {
                 .status(CreditGrantStatus.ACTIVE).build();
     }
 
-    private void activatePro(PaymentOrder order, Instant paidAt) {
+    private void activatePro(PaymentOrder order, Instant paidAt,
+                             PaymentGatewayPort.PaymentNotification notification, String provider) {
         SubscriptionDocument subscription = subscriptionRepository.findByUserIdAndActiveTrue(order.userId())
                 .orElseGet(() -> SubscriptionDocument.builder().userId(order.userId()).active(true).build());
         if (subscription.getPlanType() != null && subscription.getPlanType().isPaid()
@@ -244,7 +253,9 @@ public class PaymentFulfillmentService {
                     });
         }
         Instant start = paidAt;
-        if (order.orderType() != PaymentOrderType.PLAN_UPGRADE
+        if (notification.hasProviderPeriod()) {
+            start = notification.periodStart();
+        } else if (order.orderType() != PaymentOrderType.PLAN_UPGRADE
                 && subscription.getPlanType() != null && subscription.getPlanType().isPaid()
                 && subscription.getStatus() == SubscriptionStatus.ACTIVE
                 && subscription.getCurrentPeriodEnd() != null && subscription.getCurrentPeriodEnd().isAfter(paidAt)) {
@@ -261,6 +272,11 @@ public class PaymentFulfillmentService {
         subscription.setCurrentPeriodStart(start);
         subscription.setCurrentPeriodEnd(grant.getExpiresAt());
         subscription.setCancelAtPeriodEnd(false);
+        subscription.setBillingChannel(PaymentGatewayPort.PaymentNotification.PROVIDER_STRIPE.equals(provider)
+                ? BillingChannel.STRIPE : BillingChannel.PAYOS);
+        if (notification.providerSubscriptionId() != null) {
+            subscription.setProviderSubscriptionId(notification.providerSubscriptionId());
+        }
         subscription.setActive(true);
         subscription.setDeletedAt(null);
         subscriptionRepository.save(subscription);

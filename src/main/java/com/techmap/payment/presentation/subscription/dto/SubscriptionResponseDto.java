@@ -1,5 +1,6 @@
 package com.techmap.payment.presentation.subscription.dto;
 
+import com.techmap.payment.domain.subscription.BillingChannel;
 import com.techmap.payment.domain.subscription.PlanType;
 import com.techmap.payment.domain.subscription.SubscriptionStatus;
 
@@ -12,5 +13,6 @@ public record SubscriptionResponseDto(
         SubscriptionStatus status,
         Instant currentPeriodStart,
         Instant currentPeriodEnd,
-        boolean cancelAtPeriodEnd
+        boolean cancelAtPeriodEnd,
+        BillingChannel billingChannel
 ) {}

@@ -23,6 +23,19 @@ class GetPlanUpgradeQuoteServiceTest {
     private final GetPlanUpgradeQuoteService service = new GetPlanUpgradeQuoteService(catalog, periods);
 
     @Test
+    void reportsMissingPaidPeriodAsSubscriptionNotUpgradable() {
+        when(catalog.getAllPlans()).thenReturn(List.of(new Plan("PREMIUM_MONTHLY", "Premium", PlanType.PREMIUM,
+                180000, PeriodUnit.MONTH, 1, 1200, 100, 200, true, true)));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.quote("user-1", "PREMIUM_MONTHLY"))
+                .isInstanceOfSatisfying(com.techmap.payment.application.common.AppException.class, exception -> {
+                    assertThat(exception.getErrorCode()).isEqualTo(com.techmap.payment.application.common.ErrorCode.SUBSCRIPTION_NOT_UPGRADABLE);
+                    assertThat(exception.getMessage()).contains("No active paid billing period");
+                });
+        verify(periods, never()).save(any());
+    }
+
+    @Test
     void returnsSeparateUsageBasedValuesWithoutMutatingPeriod() {
         Instant now = Instant.now();
         EntitlementPeriodDocument period = EntitlementPeriodDocument.builder().periodId("period-1")

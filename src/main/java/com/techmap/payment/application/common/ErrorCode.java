@@ -36,6 +36,11 @@ public enum ErrorCode {
     NO_ACTIVE_SUBSCRIPTION(7013, "No active subscription", HttpStatus.NOT_FOUND),
     SUBSCRIPTION_NOT_FOUND(7014, "Subscription not found", HttpStatus.NOT_FOUND),
     RENEWAL_REMINDER_NOT_ACTIVE(7015, "Renewal reminder is no longer active", HttpStatus.CONFLICT),
+    BILLING_CHANNEL_CONFLICT(7017, "The plan is already managed through another billing channel", HttpStatus.CONFLICT),
+    NO_RECURRING_SUBSCRIPTION(7018, "No auto-renewing card subscription", HttpStatus.NOT_FOUND),
+    SUBSCRIPTION_NOT_UPGRADABLE(7019, "The subscription cannot be upgraded right now", HttpStatus.CONFLICT),
+    BILLING_CHANNEL_UNAVAILABLE(7020, "The card billing channel is not available", HttpStatus.SERVICE_UNAVAILABLE),
+    CARD_PAYMENT_FAILED(7021, "The card payment failed; the plan was not changed", HttpStatus.PAYMENT_REQUIRED),
 
     // Feature pending (7099)
     FEATURE_PENDING(7099, "This feature is not yet available", HttpStatus.NOT_IMPLEMENTED);

@@ -27,7 +27,28 @@ public interface PaymentGatewayPort {
                               String counterAccountNumber, String virtualAccountName,
                               String virtualAccountNumber) {}
 
+    /**
+     * Ket qua thanh toan trung lap theo provider. `success` da bao gom viec provider xac nhan thanh cong
+     * (vi du PayOS ma "00"). Cac truong periodStart, periodEnd va providerSubscriptionId chi co voi thanh toan dinh ky (Stripe).
+     */
     record PaymentNotification(long orderCode, long amountVnd, String currency,
                                String providerTransactionId, String paymentLinkId,
-                               String status, Instant paidAt, boolean success) {}
+                               String status, Instant paidAt, boolean success,
+                               String provider, Instant periodStart, Instant periodEnd,
+                               String providerSubscriptionId) {
+        public static final String PROVIDER_PAYOS = "PAYOS";
+        public static final String PROVIDER_STRIPE = "STRIPE";
+
+        /** Thanh toan mot lan cua PayOS (khong co ky do provider cap). */
+        public PaymentNotification(long orderCode, long amountVnd, String currency,
+                                   String providerTransactionId, String paymentLinkId,
+                                   String status, Instant paidAt, boolean success) {
+            this(orderCode, amountVnd, currency, providerTransactionId, paymentLinkId, status, paidAt, success,
+                    PROVIDER_PAYOS, null, null, null);
+        }
+
+        public boolean hasProviderPeriod() {
+            return periodStart != null && periodEnd != null && periodEnd.isAfter(periodStart);
+        }
+    }
 }

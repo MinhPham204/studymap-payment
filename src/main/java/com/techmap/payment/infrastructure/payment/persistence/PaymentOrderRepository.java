@@ -13,6 +13,8 @@ public interface PaymentOrderRepository extends MongoRepository<PaymentOrderDocu
     Optional<PaymentOrderDocument> findByIdAndUserId(String id, String userId);
     Optional<PaymentOrderDocument> findFirstByUserIdAndStatusAndOrderType(String userId, PaymentOrderStatus status,
             com.techmap.payment.domain.payment.PaymentOrderType orderType);
+    Optional<PaymentOrderDocument> findFirstByUserIdAndStatusAndOrderTypeAndProviderOrderByCreatedAtDesc(String userId,
+            PaymentOrderStatus status, com.techmap.payment.domain.payment.PaymentOrderType orderType, String provider);
     List<PaymentOrderDocument> findTop100ByStatusInAndCreatedAtBeforeOrderByCreatedAtAsc(
             List<PaymentOrderStatus> statuses, Instant before);
 }

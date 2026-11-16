@@ -29,7 +29,8 @@ public class GetPlanUpgradeQuoteService {
         EntitlementPeriodDocument current = periods
                 .findTopByUserIdAndStatusAndPlanTypeInAndPeriodStartLessThanEqualAndPeriodEndGreaterThanOrderByPeriodStartDesc(
                         userId, "ACTIVE", java.util.Arrays.stream(PlanType.values()).filter(PlanType::isPaid).toList(), now, now)
-                .orElseThrow(() -> new AppException(ErrorCode.PAYMENT_ORDER_CONFLICT));
+                .orElseThrow(() -> new AppException(ErrorCode.SUBSCRIPTION_NOT_UPGRADABLE,
+                        "No active paid billing period is available to calculate upgrade deductions."));
         if (target.amountVnd() <= current.getPriceVnd()) throw new AppException(ErrorCode.INVALID_PLAN);
         if (current.getReservedUpgradeOrderId() != null
                 && (current.getReservedUpgradeExpiresAt() == null || current.getReservedUpgradeExpiresAt().isAfter(now)))

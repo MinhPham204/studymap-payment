@@ -27,7 +27,7 @@ class SubscriptionReminderServiceTest {
         RenewalReminderDocument reminder = reminder(RenewalReminderStatus.ACTIVE, null);
         when(repository.findTopByUserIdOrderByExpiredPeriodEndDesc("user-1")).thenReturn(Optional.of(reminder));
         when(repository.save(any())).thenAnswer(call -> call.getArgument(0));
-        SubscriptionReminderService service = new SubscriptionReminderService(repository);
+        SubscriptionReminderService service = new SubscriptionReminderService(repository, org.mockito.Mockito.mock(com.techmap.payment.infrastructure.subscription.persistence.SubscriptionRepository.class));
 
         var snoozed = service.snooze("user-1", now);
         assertThat(snoozed.visible()).isFalse();
@@ -45,7 +45,7 @@ class SubscriptionReminderServiceTest {
         RenewalReminderDocument reminder = reminder(RenewalReminderStatus.ACTIVE, null);
         when(repository.findTopByUserIdOrderByExpiredPeriodEndDesc("user-1")).thenReturn(Optional.of(reminder));
         when(repository.save(any())).thenAnswer(call -> call.getArgument(0));
-        SubscriptionReminderService service = new SubscriptionReminderService(repository);
+        SubscriptionReminderService service = new SubscriptionReminderService(repository, org.mockito.Mockito.mock(com.techmap.payment.infrastructure.subscription.persistence.SubscriptionRepository.class));
 
         var declined = service.decline("user-1", Instant.now());
 
