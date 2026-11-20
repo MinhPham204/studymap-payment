@@ -146,7 +146,7 @@ class StripeSubscriptionBillingAdapterTest {
 
     private static SubscriptionBillingPort.CheckoutCommand command(String orderId) {
         return new SubscriptionBillingPort.CheckoutCommand(orderId, 123, "user-1", "cus_1", "PRO_MONTHLY",
-                "MeMap Pro", 99000, PeriodUnit.MONTH, 1);
+                "StudyMap Pro", 99000, PeriodUnit.MONTH, 1);
     }
 
     @Test

@@ -24,7 +24,7 @@ public class OpenApiConfig {
                         .title("Payment Service API")
                         .description("Credit accounts, subscriptions, and PayOS payment orders")
                         .version("1.0.0")
-                        .contact(new Contact().name("MeMap Team").email("support@memap.com")))
+                        .contact(new Contact().name("StudyMap Team").email("support@memap.com")))
                 .addSecurityItem(new SecurityRequirement().addList("bearerAuth"))
                 .components(new Components()
                         .addSecuritySchemes("bearerAuth",

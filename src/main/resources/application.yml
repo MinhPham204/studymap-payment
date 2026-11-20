@@ -91,7 +91,7 @@ payment:
       visible: true
     pro:
       code: PRO_MONTHLY
-      display-name: MeMap Pro
+      display-name: StudyMap Pro
       plan-type: PRO
       amount-vnd: ${PAYMENT_PRO_AMOUNT_VND:10000}
       period-unit: MONTH
@@ -103,7 +103,7 @@ payment:
       visible: true
     premium:
       code: PREMIUM
-      display-name: MeMap Premium
+      display-name: StudyMap Premium
       plan-type: PREMIUM
       amount-vnd: ${PAYMENT_PREMIUM_AMOUNT_VND:0}
       period-unit: MONTH
