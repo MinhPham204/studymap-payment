@@ -291,7 +291,7 @@ public class StripeSubscriptionBillingAdapter implements SubscriptionBillingPort
         try {
             stripe.v1().customers().balanceTransactions().create(customerId,
                     CustomerBalanceTransactionCreateParams.builder().setAmount(-amountVnd).setCurrency("vnd")
-                            .setDescription("MeMap plan upgrade credit")
+                            .setDescription("StudyMap plan upgrade credit")
                             .putMetadata("orderId", orderId).putMetadata("kind", UPGRADE_CREDIT).build(),
                     options("upgrade-credit:" + orderId));
         } catch (StripeException e) {
@@ -319,7 +319,7 @@ public class StripeSubscriptionBillingAdapter implements SubscriptionBillingPort
             if (net >= 0) return;
             stripe.v1().customers().balanceTransactions().create(customerId,
                     CustomerBalanceTransactionCreateParams.builder().setAmount(-net).setCurrency("vnd")
-                            .setDescription("MeMap plan upgrade credit reverted")
+                            .setDescription("StudyMap plan upgrade credit reverted")
                             .putMetadata("orderId", orderId).putMetadata("kind", UPGRADE_CREDIT_REVERT).build(),
                     options("upgrade-credit-revert:" + orderId));
         } catch (StripeException e) {
@@ -365,7 +365,7 @@ public class StripeSubscriptionBillingAdapter implements SubscriptionBillingPort
         return subscription.getItems().getData().get(0).getId();
     }
 
-    /** Portal chi cho cap nhat the va xem hoa don; doi goi va huy bat buoc di qua API MeMap (bao gia, giu cho). */
+    /** Portal chi cho cap nhat the va xem hoa don; doi goi va huy bat buoc di qua API StudyMap (bao gia, giu cho). */
     private String ensurePortalConfigurationId(StripeClient stripe) throws StripeException {
         String refKey = "PORTAL_CONFIG";
         var cached = catalogRefs.findByRefKey(refKey);

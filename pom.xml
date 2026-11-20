@@ -12,7 +12,7 @@
     <artifactId>payment-service</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <name>payment-service</name>
-    <description>Payment service for MeMap platform</description>
+    <description>Payment service for StudyMap platform</description>
 
     <properties>
         <java.version>21</java.version>
