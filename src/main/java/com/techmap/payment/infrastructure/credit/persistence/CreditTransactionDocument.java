@@ -52,6 +52,11 @@ public class CreditTransactionDocument {
     @Field("request_fingerprint")
     private String requestFingerprint;
 
+    /** Set only on REFUND rows; the unique sparse index allows a USAGE row to be refunded once. */
+    @Indexed(unique = true, sparse = true)
+    @Field("refund_of_transaction_id")
+    private String refundOfTransactionId;
+
     @Field("description")
     private String description;
 

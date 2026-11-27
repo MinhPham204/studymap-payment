@@ -2,6 +2,7 @@ package com.techmap.payment.presentation.credit.dto;
 
 import com.techmap.payment.application.credit.port.in.ConsumeCreditsUseCase;
 import com.techmap.payment.application.credit.port.in.GetBalanceUseCase;
+import com.techmap.payment.application.credit.port.in.RefundCreditsUseCase;
 import com.techmap.payment.domain.credit.CreditTransaction;
 
 public final class CreditWebMapper {
@@ -25,6 +26,15 @@ public final class CreditWebMapper {
 
     public static ConsumeResponseDto toDto(ConsumeCreditsUseCase.ConsumeResponse response) {
         return new ConsumeResponseDto(response.newBalance(), response.transactionId());
+    }
+
+    public static RefundResponseDto toDto(RefundCreditsUseCase.RefundResponse response) {
+        return new RefundResponseDto(response.newBalance(), response.transactionId(), response.refundedAmount());
+    }
+
+    public static RefundCreditsUseCase.RefundCommand toCommand(RefundCreditsRequest req) {
+        return new RefundCreditsUseCase.RefundCommand(
+                req.userId(), req.originalReferenceId(), req.refundReferenceId(), req.reason());
     }
 
     public static ConsumeCreditsUseCase.ConsumeCommand toCommand(ConsumeCreditsRequest req) {

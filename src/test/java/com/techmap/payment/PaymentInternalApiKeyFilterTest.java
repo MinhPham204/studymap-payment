@@ -68,6 +68,26 @@ class PaymentInternalApiKeyFilterTest {
         assertThat(chain.getRequest()).isNull();
     }
 
+    @Test
+    void refundEndpointRequiresTheServiceKeyEvenWithJwt() throws ServletException, IOException {
+        var filter = new PaymentInternalApiKeyFilter("test-internal-key");
+        var rejected = new MockHttpServletRequest("POST", "/api/v1/internal/credits/refund");
+        rejected.setServletPath("/api/v1/internal/credits/refund");
+        rejected.addHeader("Authorization", "Bearer user-jwt");
+        var rejectedResponse = new MockHttpServletResponse();
+        var rejectedChain = new MockFilterChain();
+        filter.doFilter(rejected, rejectedResponse, rejectedChain);
+        assertThat(rejectedResponse.getStatus()).isEqualTo(401);
+        assertThat(rejectedChain.getRequest()).isNull();
+
+        var accepted = new MockHttpServletRequest("POST", "/api/v1/internal/credits/refund");
+        accepted.setServletPath("/api/v1/internal/credits/refund");
+        accepted.addHeader(PaymentInternalApiKeyFilter.HEADER_NAME, "test-internal-key");
+        var acceptedChain = new MockFilterChain();
+        filter.doFilter(accepted, new MockHttpServletResponse(), acceptedChain);
+        assertThat(acceptedChain.getRequest()).isNotNull();
+    }
+
     private MockHttpServletRequest request() {
         MockHttpServletRequest request = new MockHttpServletRequest("POST",
                 PaymentInternalApiKeyFilter.INTERNAL_CONSUME_PATH);

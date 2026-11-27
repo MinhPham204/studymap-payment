@@ -12,6 +12,8 @@ import java.util.Optional;
 public interface CreditTransactionRepository extends MongoRepository<CreditTransactionDocument, String> {
     Optional<CreditTransactionDocument> findByReferenceIdAndActiveTrue(String referenceId);
 
+    Optional<CreditTransactionDocument> findByRefundOfTransactionIdAndActiveTrue(String refundOfTransactionId);
+
     Page<CreditTransactionDocument> findByAccountIdAndActiveTrueOrderByCreatedAtDesc(
             String accountId, Pageable pageable);
 

@@ -51,9 +51,28 @@ Base URL trực tiếp `http://localhost:8087/payment`; qua Gateway `http://loca
 | GET | `/api/v1/credits/balance` | JWT | Tổng balance và breakdown nguồn |
 | GET | `/api/v1/credits/history` | JWT | Ledger/allocations theo user |
 | POST | `/api/v1/internal/credits/consume` | Internal API key | Service-to-service consume credit |
+| POST | `/api/v1/internal/credits/refund` | Internal API key | Hoàn credit của một giao dịch USAGE (xem bên dưới) |
 | GET | `/api/v1/internal/subscriptions/plan-limits-for-user` | Internal API key | Effective entitlement theo `userId` |
 
 Gateway chặn toàn bộ `/api/v1/internal/**` từ client ngoài. Internal service request phải gửi `X-Internal-Api-Key`; user API dùng JWT và lấy user identity từ JWT subject. Các order, history và balance đều kiểm tra owner.
+
+### Hoàn credit nội bộ
+
+`POST /api/v1/internal/credits/refund` trả credit của một lần `consume` về đúng các grant đã bị trừ. Chỉ service nội bộ gọi được (`X-Internal-Api-Key`, JWT người dùng không thay thế).
+
+Request:
+
+```json
+{ "userId": "…", "originalReferenceId": "<referenceId của consume>", "refundReferenceId": "<khóa idempotency của lần hoàn>", "reason": "tùy chọn, tối đa 300 ký tự" }
+```
+
+Response (`ApiResponse.data`): `{ "newBalance": 0, "transactionId": "…", "refundedAmount": 0 }`.
+
+- **Idempotent:** gửi lại cùng `refundReferenceId` và cùng `userId` + `originalReferenceId` trả lại kết quả cũ, không cộng thêm. Cùng `refundReferenceId` nhưng giao dịch gốc khác trả 409 `IDEMPOTENCY_KEY_CONFLICT`.
+- **Một giao dịch gốc chỉ được hoàn một lần:** hoàn lần hai bằng `refundReferenceId` khác trả 409 `DUPLICATE_TRANSACTION`.
+- **Không tìm thấy, không phải USAGE hoặc thuộc user khác:** 404 `CREDIT_TRANSACTION_NOT_FOUND` (7004), không tiết lộ giao dịch của user khác.
+- **`refundedAmount` có thể nhỏ hơn số đã trừ:** phần thuộc grant đã hết hạn hoặc bị thu hồi không được cộng lại; một grant không bao giờ vượt `originalAmount`. Nếu không còn grant nào hoàn được, vẫn ghi giao dịch REFUND với `refundedAmount = 0` để giữ idempotency.
+- Mỗi lần hoàn ghi một giao dịch `REFUND` (liên kết giao dịch gốc, có allocation theo từng grant), giảm `creditUsed` của kỳ entitlement còn ACTIVE và ghi outbox `credit.refunded`.
 
 Tạo order chỉ nhận loại sản phẩm và code; amount/credit/period được lấy từ backend catalog, không tin giá do client gửi. Client cần gửi `Idempotency-Key` để retry cùng yêu cầu không tạo order khác.
 

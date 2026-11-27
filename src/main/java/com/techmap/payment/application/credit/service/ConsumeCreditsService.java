@@ -18,7 +18,7 @@ import java.security.NoSuchAlgorithmException;
 @Service
 @RequiredArgsConstructor
 public class ConsumeCreditsService implements ConsumeCreditsUseCase {
-    private static final int MAX_DEBIT_ATTEMPTS = 3;
+    private static final int MAX_DEBIT_ATTEMPTS = 5;
 
     private final CreditAccountPersistencePort accountPort;
     private final CreditTransactionPersistencePort transactionPort;
@@ -43,6 +43,9 @@ public class ConsumeCreditsService implements ConsumeCreditsUseCase {
                 CreditTransaction concurrent = transactionPort.findByReferenceId(command.referenceId())
                         .orElseThrow(() -> duplicate);
                 return existingResponse(command, fingerprint, concurrent);
+            } catch (org.springframework.dao.DataAccessException conflict) {
+                if (attempt >= MAX_DEBIT_ATTEMPTS || !MongoWriteConflicts.isWriteConflict(conflict)) throw conflict;
+                MongoWriteConflicts.pause(attempt);
             }
         }
     }
