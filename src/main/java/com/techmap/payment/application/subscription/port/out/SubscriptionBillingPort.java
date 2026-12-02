@@ -20,6 +20,11 @@ public interface SubscriptionBillingPort {
     /** Mo trang thanh toan cua nha cung cap cho lan dang ky dau tien. */
     HostedCheckout createSubscriptionCheckout(CheckoutCommand command);
 
+    /** Het han checkout chua hoan tat de nguoi dung khong tiep tuc thanh toan voi gia catalog cu. */
+    default void expireCheckout(String sessionId) {
+        throw new UnsupportedOperationException("Checkout expiration is not supported by this provider");
+    }
+
     /** Tra ve (tao neu chua co) Price idempotent theo gia snapshot; dung cho nang cap goi. */
     String ensurePriceId(PriceCommand command);
 

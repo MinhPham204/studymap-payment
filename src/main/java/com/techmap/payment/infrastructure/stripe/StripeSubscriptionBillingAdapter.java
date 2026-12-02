@@ -141,6 +141,16 @@ public class StripeSubscriptionBillingAdapter implements SubscriptionBillingPort
     }
 
     @Override
+    public void expireCheckout(String sessionId) {
+        StripeClient stripe = requireClient();
+        try {
+            stripe.v1().checkout().sessions().expire(sessionId, options("checkout-expire:" + sessionId));
+        } catch (StripeException e) {
+            throw providerError("expireCheckout", e);
+        }
+    }
+
+    @Override
     public String ensurePriceId(PriceCommand command) {
         StripeClient stripe = requireClient();
         String refKey = "PRICE:" + command.planCode() + ":" + command.amountVnd() + ":"

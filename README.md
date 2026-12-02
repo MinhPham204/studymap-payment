@@ -113,6 +113,8 @@ Mẫu tên biến: [.env.example](.env.example). Lưu ý: file `payment-service/
 
 Các gói có giá trong catalog phải đang `active` (xem `PAYMENT_PRO_ACTIVE` và catalog admin). Giá VND là zero-decimal trong Stripe nên `unit_amount` bằng đúng số đồng.
 
+Nếu admin đổi giá khi một checkout Stripe cùng gói vẫn đang chờ, lần đăng ký tiếp theo sẽ hết hạn checkout cũ và tạo order mới theo giá catalog hiện hành. Order đã tạo vẫn giữ nguyên snapshot giá lúc tạo.
+
 ### Hết lần thử lại thì hủy subscription
 
 Để tài khoản về FREE đúng cách khi thẻ liên tục bị từ chối, trong Dashboard sandbox vào Settings → Billing → Subscriptions and emails → mục quản lý thanh toán thất bại của subscription (Manage failed payments) và chọn khi hết lần thử lại là **Cancel the subscription**. Tên menu có thể đổi theo phiên bản Dashboard. Khi Stripe hủy subscription, service nhận `customer.subscription.deleted`; đến hết `currentPeriodEnd` job hết hạn đưa tài khoản về FREE.

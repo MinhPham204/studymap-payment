@@ -68,6 +68,21 @@ class PaymentInternalApiKeyFilterTest {
         assertThat(chain.getRequest()).isNull();
     }
 
+    @Test
+    void internalCreditBalanceEndpointRequiresTheServiceKey() throws ServletException, IOException {
+        var filter = new PaymentInternalApiKeyFilter("test-internal-key");
+        var request = new MockHttpServletRequest("GET", "/api/v1/internal/credits/balance");
+        request.setServletPath("/api/v1/internal/credits/balance");
+        request.addHeader("Authorization", "Bearer user-jwt");
+        var response = new MockHttpServletResponse();
+        var chain = new MockFilterChain();
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(401);
+        assertThat(chain.getRequest()).isNull();
+    }
+
     private MockHttpServletRequest request() {
         MockHttpServletRequest request = new MockHttpServletRequest("POST",
                 PaymentInternalApiKeyFilter.INTERNAL_CONSUME_PATH);

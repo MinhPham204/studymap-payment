@@ -55,13 +55,21 @@ public class CreateSubscriptionService implements CreateSubscriptionUseCase {
         channelGuard.assertCardSubscriptionAllowed(userId, Instant.now());
 
         // Da co checkout Stripe con han chua hoan tat (vd. webhook cham/loi): khong mo them checkout moi
-        // de tranh thu tien hai lan. Cung goi -> tra lai checkout cu; khac goi -> tu choi.
+        // de tranh thu tien hai lan. Cung goi va cung gia -> tra lai checkout cu; khac goi -> tu choi.
         PaymentOrder pending = livePendingCheckout(userId, Instant.now());
         if (pending != null) {
             if (pending.productSnapshot() != null && plan.code().equals(pending.productSnapshot().productCode())) {
-                return new CreateSubscriptionResponse(pending.checkoutUrl(), pending.id());
+                if (pending.productSnapshot().amountVnd() == plan.amountVnd()) {
+                    return new CreateSubscriptionResponse(pending.checkoutUrl(), pending.id());
+                }
+                // Catalog admin da doi gia trong khi checkout cu van mo. Vo hieu hoa session Stripe truoc,
+                // sau do dong snapshot cu de request nay tao mot order theo gia hien hanh.
+                billing.expireCheckout(pending.paymentLinkId());
+                orderPersistence.save(copy(pending, PaymentOrderStatus.EXPIRED, pending.paymentLinkId(),
+                        pending.checkoutUrl(), pending.linkExpiresAt(), "STRIPE_CATALOG_PRICE_CHANGED"));
+            } else {
+                throw new AppException(ErrorCode.PAYMENT_ORDER_CONFLICT);
             }
-            throw new AppException(ErrorCode.PAYMENT_ORDER_CONFLICT);
         }
         String customerId = billing.ensureCustomer(userId);
 
