@@ -17,6 +17,7 @@ public enum ErrorCode {
     INSUFFICIENT_CREDITS(7001, "Insufficient credits", HttpStatus.PAYMENT_REQUIRED),
     DUPLICATE_TRANSACTION(7002, "Transaction already processed", HttpStatus.CONFLICT),
     IDEMPOTENCY_KEY_CONFLICT(7003, "Idempotency key was already used for a different request", HttpStatus.CONFLICT),
+    CREDIT_TRANSACTION_NOT_FOUND(7004, "Credit transaction not found", HttpStatus.NOT_FOUND),
     PAYMENT_ORDER_NOT_FOUND(7053, "Payment order not found", HttpStatus.NOT_FOUND),
     PAYMENT_ORDER_CONFLICT(7054, "Payment order cannot be changed in its current state", HttpStatus.CONFLICT),
     PAYMENT_PROVIDER_ERROR(7055, "Payment provider is temporarily unavailable", HttpStatus.BAD_GATEWAY),

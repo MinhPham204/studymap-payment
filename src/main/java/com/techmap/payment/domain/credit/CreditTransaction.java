@@ -21,6 +21,7 @@ public class CreditTransaction implements SoftDeletable {
     private final Instant expiresAt;
     private final List<CreditAllocation> allocations;
     private final String requestFingerprint;
+    private final String refundOfTransactionId;
 
     public CreditTransaction(String id, String accountId, TransactionType type, long amount,
                              FeatureType featureType, String description, String referenceId,
@@ -42,6 +43,15 @@ public class CreditTransaction implements SoftDeletable {
                              boolean active, Instant createdAt, Instant updatedAt, Instant deletedAt,
                              CreditSource source, Instant expiresAt, List<CreditAllocation> allocations,
                              String requestFingerprint) {
+        this(id, accountId, type, amount, featureType, description, referenceId, active,
+                createdAt, updatedAt, deletedAt, source, expiresAt, allocations, requestFingerprint, null);
+    }
+
+    public CreditTransaction(String id, String accountId, TransactionType type, long amount,
+                             FeatureType featureType, String description, String referenceId,
+                             boolean active, Instant createdAt, Instant updatedAt, Instant deletedAt,
+                             CreditSource source, Instant expiresAt, List<CreditAllocation> allocations,
+                             String requestFingerprint, String refundOfTransactionId) {
         this.id = id;
         this.accountId = accountId;
         this.type = type;
@@ -57,6 +67,7 @@ public class CreditTransaction implements SoftDeletable {
         this.expiresAt = expiresAt;
         this.allocations = List.copyOf(allocations);
         this.requestFingerprint = requestFingerprint;
+        this.refundOfTransactionId = refundOfTransactionId;
     }
 
     public String getId() { return id; }
@@ -70,10 +81,11 @@ public class CreditTransaction implements SoftDeletable {
     public Instant getExpiresAt() { return expiresAt; }
     public List<CreditAllocation> getAllocations() { return allocations; }
     public String getRequestFingerprint() { return requestFingerprint; }
+    public String getRefundOfTransactionId() { return refundOfTransactionId; }
     public CreditTransaction withAttribution(CreditSource source, Instant expiresAt,
                                              List<CreditAllocation> allocations) {
         return new CreditTransaction(id, accountId, type, amount, featureType, description, referenceId,
-                active, createdAt, updatedAt, deletedAt, source, expiresAt, allocations, requestFingerprint);
+                active, createdAt, updatedAt, deletedAt, source, expiresAt, allocations, requestFingerprint, refundOfTransactionId);
     }
     @Override public boolean isActive() { return active; }
     @Override public Instant getCreatedAt() { return createdAt; }

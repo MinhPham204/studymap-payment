@@ -38,6 +38,13 @@ public class CreditTransactionPersistenceAdapter implements CreditTransactionPer
     }
 
     @Override
+    public Optional<CreditTransaction> findRefundOf(String usageTransactionId) {
+        if (usageTransactionId == null) return Optional.empty();
+        return repository.findByRefundOfTransactionIdAndActiveTrue(usageTransactionId)
+                .map(CreditTransactionMapper::toDomain);
+    }
+
+    @Override
     public Page<CreditTransaction> findByAccountId(String accountId, TransactionType type,
                                                     FeatureType featureType, Instant from, Instant to,
                                                     Pageable pageable) {

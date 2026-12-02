@@ -14,6 +14,7 @@ public class RabbitConfig {
     public static final String PAYMENT_EVENTS_EXCHANGE = "payment.events";
     public static final String ROUTING_KEY_CREDIT_GRANTED = "credit.granted";
     public static final String ROUTING_KEY_CREDIT_CONSUMED = "credit.consumed";
+    public static final String ROUTING_KEY_CREDIT_REFUNDED = "credit.refunded";
     public static final String ROUTING_KEY_SUBSCRIPTION_CREATED = "subscription.created";
     public static final String ROUTING_KEY_SUBSCRIPTION_CANCELLED = "subscription.cancelled";
     public static final String ROUTING_KEY_SUBSCRIPTION_EXPIRED = "subscription.expired";

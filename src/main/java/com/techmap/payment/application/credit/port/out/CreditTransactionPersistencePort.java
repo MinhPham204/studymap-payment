@@ -12,6 +12,7 @@ import java.util.Optional;
 public interface CreditTransactionPersistencePort {
     CreditTransaction save(CreditTransaction transaction);
     Optional<CreditTransaction> findByReferenceId(String referenceId);
+    Optional<CreditTransaction> findRefundOf(String usageTransactionId);
     Page<CreditTransaction> findByAccountId(String accountId, TransactionType type,
                                              FeatureType featureType, Instant from, Instant to,
                                              Pageable pageable);
