@@ -46,6 +46,8 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -431,10 +433,11 @@ class StripeWebhookServiceTest {
 
             assertThat(service.process("payload", "sig")).isEqualTo("PROCESSED");
 
-            assertThat(doc.getStatus()).as(c.stripe()).isEqualTo(c.expected());
-            assertThat(doc.isCancelAtPeriodEnd()).isTrue();
-            assertThat(doc.getPlanType()).isEqualTo(PlanType.PRO);
-            assertThat(doc.getCurrentPeriodEnd()).isEqualTo(END);
+            verify(subscriptions).syncStripeSubscriptionStatus(eq(doc.getId()), eq("sub_1"),
+                    eq(List.of(PlanType.PRO, PlanType.PREMIUM, PlanType.ENTERPRISE)),
+                    eq(c.expected()), eq(true), any(Instant.class));
+            verify(subscriptions, never()).save(any());
+            clearInvocations(subscriptions);
         }
     }
 
@@ -451,8 +454,10 @@ class StripeWebhookServiceTest {
         service.process("payload", "sig");
         service.process("payload", "sig");
 
-        assertThat(doc.getStatus()).isEqualTo(SubscriptionStatus.ACTIVE);
-        assertThat(doc.isCancelAtPeriodEnd()).isFalse();
+        verify(subscriptions, times(2)).syncStripeSubscriptionStatus(eq(doc.getId()), eq("sub_1"),
+                eq(List.of(PlanType.PRO, PlanType.PREMIUM, PlanType.ENTERPRISE)),
+                eq(SubscriptionStatus.ACTIVE), eq(false), any(Instant.class));
+        verify(subscriptions, never()).save(any());
     }
 
     @Test

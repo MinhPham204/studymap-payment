@@ -12,7 +12,7 @@ import com.techmap.payment.domain.payment.PaymentOrder;
 import com.techmap.payment.domain.payment.PaymentOrderSnapshot;
 import com.techmap.payment.domain.payment.PaymentOrderStatus;
 import com.techmap.payment.domain.payment.PaymentOrderType;
-import com.techmap.payment.domain.subscription.BillingChannel;
+import com.techmap.payment.domain.subscription.PlanType;
 import com.techmap.payment.domain.subscription.SubscriptionStatus;
 import com.techmap.payment.infrastructure.messaging.PaymentOutboxDocument;
 import com.techmap.payment.infrastructure.messaging.PaymentOutboxRepository;
@@ -290,11 +290,11 @@ public class StripeWebhookService {
             return Outcome.handled("NO_PAID_PERIOD");
         }
         SubscriptionStatus mapped = mapStatus(remote.status(), subscription.getStatus());
-        subscription.setStatus(mapped);
-        subscription.setCancelAtPeriodEnd(remote.cancelAtPeriodEnd());
-        subscription.setBillingChannel(BillingChannel.STRIPE);
-        subscriptions.save(subscription);
-        return Outcome.handled("SUBSCRIPTION_SYNCED:" + mapped);
+        // Fulfillment can change the plan and period while Stripe status is being synchronized.
+        long updated = subscriptions.syncStripeSubscriptionStatus(subscription.getId(), subscriptionId,
+                java.util.Arrays.stream(PlanType.values()).filter(PlanType::isPaid).toList(),
+                mapped, remote.cancelAtPeriodEnd(), Instant.now());
+        return Outcome.handled(updated > 0 ? "SUBSCRIPTION_SYNCED:" + mapped : "NO_PAID_PERIOD");
     }
 
     static SubscriptionStatus mapStatus(String stripeStatus, SubscriptionStatus current) {
